@@ -334,4 +334,36 @@ def test_breganov_vocal_acting_score_and_affective_live_config(tmp_path: Path) -
     assert len(pcm) > 48000
 
 
+@pytest.mark.asyncio
+async def test_automated_showcase_manifest_and_audio_files(tmp_path: Path) -> None:
+    from app.config import settings
+    from app.showcase import AutomatedShowcaseRunner
 
+    temp_store = CampaignStore(base_dir=tmp_path / "campaigns")
+    local_hub = DungeonHub(temp_store)
+    runner = AutomatedShowcaseRunner(local_hub, temp_store)
+
+    beats = runner.load_manifest()
+    assert len(beats) == 8
+    roles = {b["role"] for b in beats}
+    assert {"gm", "player", "player_and_gm"}.issubset(roles)
+    cameras = {b["camera"] for b in beats}
+    assert cameras == {"guy_ritchie", "tarantino", "wes_anderson", "tarantino_impact"}
+
+    full_mp3 = settings.media_dir / "showcase" / "pck_full_playtest.mp3"
+    assert full_mp3.exists() and full_mp3.stat().st_size > 100_000
+    for beat in beats:
+        rel_name = Path(beat["audioUrl"]).name
+        mp3_file = settings.media_dir / "showcase" / rel_name
+        assert mp3_file.exists() and mp3_file.stat().st_size > 10_000
+
+    cast = runner._ensure_cast()
+    assert set(cast.keys()) == {"vitya", "valera", "paladin"}
+    assert len(local_hub.state.players) == 3
+
+    started = await runner.start()
+    assert started["status"] == "started"
+    assert runner.is_running is True
+    stopped = await runner.stop()
+    assert stopped["status"] == "stopped"
+    assert runner.is_running is False

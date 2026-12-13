@@ -7,11 +7,13 @@ import {
   ExternalLink,
   Map as MapIcon,
   Mic,
+  Play,
   QrCode,
   ScrollText,
   Settings,
   Shield,
   Sparkles,
+  Square,
   Volume2,
   VolumeX,
   X,
@@ -44,6 +46,13 @@ const MOOD_LABELS_RU: Record<string, string> = {
   finale: 'Финал выпуска',
 }
 
+interface ShowcaseBeatMeta {
+  speaker: string
+  registerLabel: string
+  beatIndex: number
+  totalBeats: number
+}
+
 export function TablePage() {
   const [state, setState] = useState<GameState | null>(null)
   const [netInfo, setNetInfo] = useState<NetworkInfo | null>(null)
@@ -56,6 +65,8 @@ export function TablePage() {
   const [revealEggSpoilers, setRevealEggSpoilers] = useState(false)
   const [inspectedHeroId, setInspectedHeroId] = useState<string | null>(null)
   const [liveSubtitle, setLiveSubtitle] = useState('')
+  const [showcaseActive, setShowcaseActive] = useState(false)
+  const [showcaseMeta, setShowcaseMeta] = useState<ShowcaseBeatMeta | null>(null)
   const [visibleDiceResult, setVisibleDiceResult] = useState<DiceRollResult | null>(null)
   const [coinToast, setCoinToast] = useState<CoinToast | null>(null)
 
@@ -129,6 +140,36 @@ export function TablePage() {
             case 'transcript_entry': {
               if (msg.entry?.role === 'gm') {
                 setLiveSubtitle(msg.entry.text)
+              }
+              break
+            }
+            case 'showcase_status': {
+              const active = Boolean(msg.active)
+              setShowcaseActive(active)
+              if (!active) {
+                tableAudio.stopShowcaseClip()
+                tableAudio.restoreDucking()
+                setShowcaseMeta(null)
+              }
+              break
+            }
+            case 'showcase_audio_beat': {
+              const beat = msg.beat
+              if (beat) {
+                setShowcaseActive(true)
+                setShowcaseMeta({
+                  speaker: beat.speaker || 'Мастер',
+                  registerLabel: beat.registerLabel || '',
+                  beatIndex: Number(msg.beatIndex ?? 0) + 1,
+                  totalBeats: Number(msg.totalBeats ?? 8),
+                })
+                setLiveSubtitle(beat.text || '')
+                if (beat.audioUrl) {
+                  void tableAudio.playShowcaseClip(
+                    beat.audioUrl,
+                    beat.role === 'player'
+                  )
+                }
               }
               break
             }
@@ -212,6 +253,9 @@ export function TablePage() {
   }
 
   const resetCampaign = async () => {
+    tableAudio.stopShowcaseClip()
+    setShowcaseActive(false)
+    setShowcaseMeta(null)
     await fetch('/api/campaign/reset', { method: 'POST' })
     setVisibleDiceResult(null)
     setLiveSubtitle('')
@@ -221,6 +265,16 @@ export function TablePage() {
   const triggerMasterIntro = async () => {
     await handleUnlockAudio()
     wsRef.current?.send(JSON.stringify({ type: 'trigger_intro' }))
+  }
+
+  const toggleAutomatedShowcase = async () => {
+    await handleUnlockAudio()
+    if (showcaseActive) {
+      tableAudio.stopShowcaseClip()
+      wsRef.current?.send(JSON.stringify({ type: 'stop_showcase' }))
+    } else {
+      wsRef.current?.send(JSON.stringify({ type: 'run_showcase' }))
+    }
   }
 
   const dismissHandout = () => {
@@ -318,6 +372,30 @@ export function TablePage() {
               className="flex items-center gap-1.5 rounded-xl bg-stone-900/85 px-3.5 py-2 text-xs font-bold text-amber-200 ring-1 ring-amber-200/20 transition hover:bg-stone-800"
             >
               <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Слово Мастеру
+            </button>
+
+            <button
+              id="btn-run-showcase"
+              onClick={(e) => {
+                e.stopPropagation()
+                void toggleAutomatedShowcase()
+              }}
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold shadow-lg transition ${
+                showcaseActive
+                  ? 'bg-red-600 text-amber-50 ring-1 ring-red-300/40 hover:bg-red-500'
+                  : 'bg-emerald-500 text-stone-950 ring-1 ring-emerald-200/40 hover:bg-emerald-400'
+              }`}
+            >
+              {showcaseActive ? (
+                <>
+                  <Square className="h-3.5 w-3.5 fill-current" /> Стоп прогон (
+                  {showcaseMeta ? `${showcaseMeta.beatIndex}/${showcaseMeta.totalBeats}` : '...'})
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" /> Авто-прогон (Мастер + 3 Игрока)
+                </>
+              )}
             </button>
 
             {/* Director Camera Lens Switcher (Guy Ritchie / Tarantino / Wes Anderson) */}
@@ -642,9 +720,19 @@ export function TablePage() {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             id="table-gm-subtitle"
-            className="mx-auto max-w-4xl rounded-2xl bg-stone-950/85 px-6 py-3 text-center text-base font-medium text-amber-50/95 shadow-2xl ring-1 ring-amber-200/15 backdrop-blur-md"
+            className="mx-auto max-w-4xl rounded-2xl bg-stone-950/88 px-6 py-3 text-center text-base font-medium text-amber-50/95 shadow-2xl ring-1 ring-amber-200/20 backdrop-blur-md"
           >
-            {latestSubtitle}
+            {showcaseMeta && (
+              <div className="mb-1.5 flex flex-wrap items-center justify-center gap-2 text-xs">
+                <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-extrabold text-amber-300 ring-1 ring-amber-400/30">
+                  Сцена {showcaseMeta.beatIndex}/{showcaseMeta.totalBeats} • {showcaseMeta.speaker}
+                </span>
+                {showcaseMeta.registerLabel && (
+                  <span className="text-stone-300">{showcaseMeta.registerLabel}</span>
+                )}
+              </div>
+            )}
+            <p>{latestSubtitle}</p>
           </motion.div>
         )}
 

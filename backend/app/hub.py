@@ -55,6 +55,7 @@ class DungeonHub:
         self.actor: ActorController | None = None
         self._floor_lock = asyncio.Lock()
         self._ptt_watchdog_task: asyncio.Task[None] | None = None
+        self.showcase_active: bool = False
 
     @property
     def state(self) -> GameState:
@@ -425,7 +426,7 @@ class DungeonHub:
         )
         await self.broadcast_state()
 
-        if not already_found and self.actor and not self.state.hostSettings.masterPaused:
+        if not already_found and self.actor and not self.state.hostSettings.masterPaused and not self.showcase_active:
             await self.actor.inject_turn_text(
                 f"[EASTER_EGG_SPOTTED] Игрок {player.characterName} ({player.realName}) "
                 f"зорко нашел на экране пасхалку: «{matched_egg}» и получил Золотую монету! "
@@ -514,7 +515,7 @@ class DungeonHub:
         await self.broadcast_state()
 
         # Notify Actor of the dice outcome so GM immediately narrates consequences!
-        if self.actor and not self.state.hostSettings.masterPaused:
+        if self.actor and not self.state.hostSettings.masterPaused and not self.showcase_active:
             verdict = ""
             if result.isCritSuccess:
                 verdict = "КРИТИЧЕСКИЙ УСПЕХ (НАТУРАЛЬНАЯ 20)!"
@@ -546,7 +547,7 @@ class DungeonHub:
         await self.actor_tool_set_director_camera("tarantino_impact", broadcast=False)
         self.store.save()
         await self.broadcast_state()
-        if self.actor and not self.state.hostSettings.masterPaused:
+        if self.actor and not self.state.hostSettings.masterPaused and not self.showcase_active:
             await self.actor.inject_turn_text(
                 f"[SPEAKER: {player.characterName} ({player.realName})] "
                 f"Активирую способность «{target.name}» ({target.description})!",

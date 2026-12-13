@@ -17,6 +17,7 @@ from .config import detect_lan_ip, settings
 from .hub import DungeonHub
 from .live_actor import GeminiLiveActor
 from .models import HostSettingsPatch, JoinPlayerPayload
+from .showcase import AutomatedShowcaseRunner
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("dungeon.main")
@@ -25,6 +26,7 @@ store = CampaignStore()
 hub = DungeonHub(store)
 actor = GeminiLiveActor(hub)
 hub.attach_actor(actor)
+showcase_runner = AutomatedShowcaseRunner(hub, store)
 
 
 @asynccontextmanager
@@ -33,6 +35,7 @@ async def lifespan(_app: FastAPI):
     ensure_https_certificates(settings.certs_dir)
     await actor.start()
     yield
+    await showcase_runner.stop(silent=True)
     await actor.stop()
 
 
@@ -60,6 +63,7 @@ async def health() -> dict[str, Any]:
         "actorMode": hub.state.actor.mode,
         "actorStatus": hub.state.actor.status,
         "playersCount": len(hub.state.players),
+        "showcaseActive": showcase_runner.is_running,
     }
 
 
@@ -117,7 +121,7 @@ async def join_player(payload: JoinPlayerPayload) -> dict[str, Any]:
     await hub.broadcast_state()
     await actor.push_context_update()
 
-    if is_new and not hub.state.hostSettings.masterPaused:
+    if is_new and not hub.state.hostSettings.masterPaused and not hub.showcase_active:
         cue = (
             f"[DIRECTOR_CUE: NEW_PLAYER_JOINED] За стол ворвался новый герой: "
             f"{player.characterName} (игрок {player.realName}, {player.raceClass}). "
@@ -173,10 +177,27 @@ async def update_host_settings(patch: HostSettingsPatch) -> dict[str, Any]:
 
 @app.post("/api/campaign/reset")
 async def reset_campaign() -> dict[str, Any]:
+    await showcase_runner.stop(silent=True)
     new_state = store.reset_campaign()
     await hub.broadcast_state()
     await actor.push_context_update()
     return new_state.model_dump(by_alias=True)
+
+
+@app.get("/api/showcase/manifest")
+async def get_showcase_manifest() -> dict[str, Any]:
+    beats = showcase_runner.load_manifest()
+    return {"active": showcase_runner.is_running, "beats": beats}
+
+
+@app.post("/api/showcase/run")
+async def start_showcase() -> dict[str, Any]:
+    return await showcase_runner.start()
+
+
+@app.post("/api/showcase/stop")
+async def stop_showcase() -> dict[str, Any]:
+    return await showcase_runner.stop()
 
 
 @app.post("/api/handouts/dismiss")
@@ -209,7 +230,12 @@ async def ws_table_endpoint(ws: WebSocket) -> None:
                     lens=str(msg.get("lens", "guy_ritchie")),
                     reason="Ручное переключение камеры хостом",
                 )
+            elif mtype == "run_showcase":
+                await showcase_runner.start()
+            elif mtype == "stop_showcase":
+                await showcase_runner.stop()
             elif mtype == "trigger_intro":
+                await showcase_runner.stop(silent=True)
                 await actor.inject_turn_text(
                     "[DIRECTOR_CUE: EPISODE_INTRO] Сделай короткое, сочное и смешное вступление эпизода "
                     "в стиле «Подземелий Чикен Карри», представь сцену у эльфийской таможни и героев за столом!",

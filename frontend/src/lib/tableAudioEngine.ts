@@ -198,6 +198,7 @@ class TableAudioEngine {
   }
 
   bargeIn(duckRatio = 0.4): void {
+    this.stopShowcaseClip()
     for (const node of this.scheduledVoiceNodes) {
       try {
         node.stop()
@@ -217,6 +218,58 @@ class TableAudioEngine {
     }
     this.duckRatio = duckRatio
     this.applyMusicGain()
+  }
+
+  private activeShowcaseAudio: HTMLAudioElement | null = null
+
+  async playShowcaseClip(url: string, duckMusic = false): Promise<void> {
+    this.stopShowcaseClip()
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel()
+      } catch {
+        // ignore
+      }
+    }
+    this.duckRatio = duckMusic ? 0.38 : 0.72
+    this.applyMusicGain()
+
+    const audio = new Audio(url)
+    audio.volume = Math.min(1, Math.max(0.05, this.voiceVolume))
+    this.activeShowcaseAudio = audio
+
+    if (this.ctx && this.voiceGain && this.ctx.state === 'running') {
+      try {
+        const mediaSrc = this.ctx.createMediaElementSource(audio)
+        mediaSrc.connect(this.voiceGain)
+      } catch {
+        // fallback to native HTMLAudioElement output
+      }
+    }
+
+    audio.onended = () => {
+      if (this.activeShowcaseAudio === audio) {
+        this.activeShowcaseAudio = null
+      }
+    }
+
+    try {
+      await audio.play()
+    } catch {
+      // autoplay blocked until first user click; unlock button handles click-started runs
+    }
+  }
+
+  stopShowcaseClip(): void {
+    if (this.activeShowcaseAudio) {
+      try {
+        this.activeShowcaseAudio.pause()
+        this.activeShowcaseAudio.src = ''
+      } catch {
+        // ignore
+      }
+      this.activeShowcaseAudio = null
+    }
   }
 
   restoreDucking(): void {
