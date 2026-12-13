@@ -1,0 +1,16 @@
+# Python
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Secrets & Local Runtime Data
+.env
+.env.local
+data/certs/
+data/campaigns/
+!data/media/*.png

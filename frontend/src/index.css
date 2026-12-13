@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+:root {
+  --bg-obsidian: hsl(24, 24%, 7%);
+  --bg-oak: hsl(24, 22%, 11%);
+  --bg-oak-elevated: hsl(25, 20%, 15%);
+  --bg-parchment: hsl(38, 48%, 89%);
+  --bg-parchment-deep: hsl(35, 38%, 81%);
+  --ink-dark: hsl(22, 35%, 12%);
+  --text-cream: hsl(38, 36%, 93%);
+  --text-muted: hsl(30, 16%, 68%);
+  --accent-gold: hsl(41, 92%, 57%);
+  --accent-gold-deep: hsl(35, 86%, 43%);
+  --accent-crimson: hsl(6, 74%, 50%);
+  --accent-emerald: hsl(152, 58%, 43%);
+  --hairline-brass: hsla(39, 65%, 68%, 0.18);
+  --shadow-comic: 0 14px 36px -8px rgba(7, 4, 2, 0.72), 0 2px 0 1px rgba(14, 9, 5, 0.9);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--bg-obsidian);
+  color: var(--text-cream);
+  font-family: 'Manrope', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Philosopher', Georgia, serif;
+  letter-spacing: 0.01em;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Textured dark tavern surface without flat sterile grays */
+.tavern-panel {
+  background:
+    radial-gradient(120% 140% at 15% 0%, hsla(35, 55%, 24%, 0.18) 0%, transparent 60%),
+    linear-gradient(180deg, hsla(24, 22%, 13%, 0.93) 0%, hsla(24, 25%, 9%, 0.96) 100%);
+  border: 1px solid var(--hairline-brass);
+  box-shadow: var(--shadow-comic);
+  backdrop-filter: blur(12px);
+}
+
+/* Aged wax-seal handout parchment surface */
+.parchment-card {
+  background:
+    radial-gradient(circle at 20% 18%, hsla(42, 70%, 96%, 0.55), transparent 55%),
+    linear-gradient(165deg, var(--bg-parchment) 0%, var(--bg-parchment-deep) 100%);
+  color: var(--ink-dark);
+  border: 2px solid hsl(26, 38%, 24%);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.78),
+    inset 0 0 28px hsla(28, 48%, 35%, 0.18);
+}
+
+/* Slow organic Ken Burns camera motion for 16:9 scene artwork */
+@keyframes kenBurnsDrift {
+  0% {
+    transform: scale(1.03) translate3d(-0.8%, -0.5%, 0);
+  }
+  50% {
+    transform: scale(1.085) translate3d(0.9%, 0.6%, 0);
+  }
+  100% {
+    transform: scale(1.03) translate3d(-0.8%, -0.5%, 0);
+  }
+}
+
+.ken-burns-stage {
+  animation: kenBurnsDrift 34s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Animated soundwave bars when player PTT or Master voice is active */
+@keyframes soundWavePulse {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.sound-bar {
+  animation: soundWavePulse 0.75s ease-in-out infinite;
+  transform-origin: bottom;
+}
+
+/* Tactile PTT button touch safety for iOS / Android browsers */
+.ptt-touch-target {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
