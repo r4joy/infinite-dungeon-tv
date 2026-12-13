@@ -327,6 +327,7 @@ export function TablePage() {
                   [
                     ['guy_ritchie', 'Камера: Гай Ричи'],
                     ['tarantino', 'Тарантино'],
+                    ['tarantino_impact', 'Kill Bill (Удар)'],
                     ['wes_anderson', 'Уэс Андерсон'],
                   ] as const
                 ).map(([lensKey, shortLabel]) => {

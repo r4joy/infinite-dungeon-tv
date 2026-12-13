@@ -227,11 +227,20 @@ async def test_director_camera_lenses_switch_scene_shots(tmp_path: Path) -> None
     assert local_hub.state.currentScene.activeLens == "tarantino"
     assert "tarantino" in local_hub.state.currentScene.backgroundImageUrl
 
+    await local_hub.actor_tool_set_director_camera("tarantino_impact", reason="Лещ вяленым хариусом!")
+    assert local_hub.state.currentScene.activeLens == "tarantino_impact"
+    assert "impact" in local_hub.state.currentScene.backgroundImageUrl
+
     await local_hub.actor_tool_set_director_camera("wes_anderson", reason="Бюрократия КПП")
     assert local_hub.state.currentScene.activeLens == "wes_anderson"
     assert "anderson" in local_hub.state.currentScene.backgroundImageUrl
 
     svc = NanoBanana3Service(api_key="test")
     assert svc.MODEL_ID == "gemini-nano-banana-3"
-    assert set(DIRECTOR_LENS_PROMPTS.keys()) == {"guy_ritchie", "tarantino", "wes_anderson"}
+    assert set(DIRECTOR_LENS_PROMPTS.keys()) == {
+        "guy_ritchie",
+        "tarantino",
+        "tarantino_impact",
+        "wes_anderson",
+    }
 

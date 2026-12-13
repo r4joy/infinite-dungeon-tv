@@ -1,5 +1,5 @@
 export type MoodType = 'tavern' | 'suspense' | 'battle' | 'comedy' | 'boss' | 'sad' | 'finale'
-export type DirectorLens = 'guy_ritchie' | 'tarantino' | 'wes_anderson'
+export type DirectorLens = 'guy_ritchie' | 'tarantino' | 'tarantino_impact' | 'wes_anderson'
 export type StatKey = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'
 export type AdvantageMode = 'normal' | 'advantage' | 'disadvantage'
 export type ToxicityLevel = 'soft' | 'standard' | 'trash'

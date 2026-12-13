@@ -176,6 +176,12 @@ def build_default_campaign() -> GameState:
                 imageUrl="/media/scene_customs_tarantino.png",
             ),
             SceneCameraShot(
+                id="shot_impact",
+                lens="tarantino_impact",
+                label="Удар Kill Bill (Крит лещом)",
+                imageUrl="/media/scene_customs_impact.png",
+            ),
+            SceneCameraShot(
                 id="shot_anderson",
                 lens="wes_anderson",
                 label="Уэс Андерсон (Симметрия КПП)",

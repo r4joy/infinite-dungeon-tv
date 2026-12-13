@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 MoodType = Literal["tavern", "suspense", "battle", "comedy", "boss", "sad", "finale"]
-DirectorLens = Literal["guy_ritchie", "tarantino", "wes_anderson"]
+DirectorLens = Literal["guy_ritchie", "tarantino", "tarantino_impact", "wes_anderson"]
 StatKey = Literal["str", "dex", "con", "int", "wis", "cha"]
 AdvantageMode = Literal["normal", "advantage", "disadvantage"]
 ToxicityLevel = Literal["soft", "standard", "trash"]

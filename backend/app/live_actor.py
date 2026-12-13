@@ -123,7 +123,7 @@ def build_actor_tools() -> list[types.Tool]:
                 "properties": {
                     "lens": {
                         "type": "string",
-                        "enum": ["guy_ritchie", "tarantino", "wes_anderson"],
+                        "enum": ["guy_ritchie", "tarantino", "tarantino_impact", "wes_anderson"],
                     },
                     "reason": {"type": "string"},
                 },

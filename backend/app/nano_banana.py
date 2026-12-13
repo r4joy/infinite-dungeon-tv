@@ -11,7 +11,7 @@ from PIL import Image
 from .config import settings
 
 PCKVisualKind = Literal["portrait", "scene", "handout_sepia", "vtt_map", "token"]
-DirectorLens = Literal["guy_ritchie", "tarantino", "wes_anderson"]
+DirectorLens = Literal["guy_ritchie", "tarantino", "tarantino_impact", "wes_anderson"]
 
 PORTRAIT_STYLE_PROMPT = (
     "STRICTLY match the exact grotesque 2D cartoon character card style of 'Podzemelya Chiken Karri' "
@@ -45,6 +45,13 @@ DIRECTOR_LENS_PROMPTS: dict[DirectorLens, str] = {
         "sweaty profile on one side, an absurd oversized foreground detail (a boot, weapon barrel, or hand) "
         "thrust near the lens, and high-tension crimson-amber dramatic lighting."
     ),
+    "tarantino_impact": (
+        "CINEMATOGRAPHY & DIRECTING BY QUENTIN TARANTINO (Kill Bill / Django Unchained Action Impact Insert): "
+        "SOLID BLAZING CRIMSON-RED impact void (#d90429) completely replacing the room behind the characters! "
+        "Extreme tight diagonal Dutch-angle close-up where faces, clenched teeth, and shoulders are boldly "
+        "cropped by the top and bottom 2.35:1 frame edges; cool violet-grey dramatic shading on skin; "
+        "splayed fingers flung into the foreground corner; diagonal strike/bite/electric-arc motion streaks!"
+    ),
     "wes_anderson": (
         "CINEMATOGRAPHY & DIRECTING BY WES ANDERSON (The Grand Budapest Hotel / Fantastic Mr. Fox): "
         "Strict 90-degree planimetric frontal flat composition with obsessive dead-center bilateral symmetry! "
@@ -72,7 +79,7 @@ VTT_MAP_STYLE_PROMPT = (
 class NanoBanana3Service:
     """
     Unified image generation pipeline locked 100% onto `gemini-nano-banana-3`
-    with Guy Ritchie, Quentin Tarantino, and Wes Anderson directorial camera lenses.
+    with Guy Ritchie, Quentin Tarantino (Tension & Kill-Bill Impact), and Wes Anderson lenses.
     """
 
     MODEL_ID = "gemini-nano-banana-3"
@@ -95,6 +102,11 @@ class NanoBanana3Service:
                     "ref_cine_tarantino_shotgun.png",
                     "ref_cine_tarantino_standoff.png",
                     "ref_cine_tarantino_foot.png",
+                ],
+                "tarantino_impact": [
+                    "ref_cine_killbill_cat.png",
+                    "ref_cine_killbill_shock.png",
+                    "ref_cine_killbill_blade.png",
                 ],
                 "wes_anderson": [
                     "ref_scene_hell_metro.png",

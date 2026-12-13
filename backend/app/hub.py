@@ -373,6 +373,10 @@ class DungeonHub:
             forced_rolls=forced_rolls,
         )
         self.state.lastDiceResult = result
+        if result.isCritSuccess:
+            await self.actor_tool_set_director_camera("tarantino_impact", broadcast=False)
+        elif result.isCritFail:
+            await self.actor_tool_set_director_camera("tarantino", broadcast=False)
         self.store.save()
 
         await self.broadcast_all(
@@ -414,6 +418,7 @@ class DungeonHub:
         if not target or target.charges <= 0:
             return False
         target.charges -= 1
+        await self.actor_tool_set_director_camera("tarantino_impact", broadcast=False)
         self.store.save()
         await self.broadcast_state()
         if self.actor and not self.state.hostSettings.masterPaused:
@@ -486,6 +491,7 @@ class DungeonHub:
             advantageMode=norm_adv,
             reason=reason,
         )
+        await self.actor_tool_set_director_camera("guy_ritchie", broadcast=False)
         self.state.activeDiceRequest = req
         self.store.save()
         await self.broadcast_all({"type": "dice_roll_requested", "request": req.model_dump()})
@@ -537,7 +543,7 @@ class DungeonHub:
         self, lens: str, reason: str = "", broadcast: bool = True
     ) -> dict[str, Any]:
         norm = lens.lower().strip()
-        if norm not in ("guy_ritchie", "tarantino", "wes_anderson"):
+        if norm not in ("guy_ritchie", "tarantino", "tarantino_impact", "wes_anderson"):
             norm = "guy_ritchie"
         self.state.currentScene.activeLens = norm  # type: ignore[assignment]
         matched = next(
