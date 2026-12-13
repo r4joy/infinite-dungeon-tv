@@ -143,12 +143,21 @@ export interface FloorControlState {
   musicDucked: boolean
 }
 
+export type ActorVoiceName = 'Charon' | 'Orus' | 'Fenrir' | 'Puck'
+
+export interface DemoVoiceSegment {
+  register: 'narrator' | 'deadpan' | 'assistant' | 'elf' | 'gnome' | 'boss'
+  text: string
+}
+
 export interface HostSettings {
   toxicityLevel: ToxicityLevel
   floorMode: FloorMode
   masterPaused: boolean
   voiceVolume: number
   musicVolume: number
+  actorVoice?: ActorVoiceName
+  affectiveDialog?: boolean
   forceDemoMode: boolean
   maxCutscenesPerSession: number
   minSceneImageIntervalSec: number

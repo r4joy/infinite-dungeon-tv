@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { Pause, Play, RotateCcw, KeyRound, X } from 'lucide-react'
-import type { ActorRuntimeInfo, FloorMode, HostSettings, ToxicityLevel } from '../types/game'
+import type {
+  ActorRuntimeInfo,
+  ActorVoiceName,
+  FloorMode,
+  HostSettings,
+  ToxicityLevel,
+} from '../types/game'
 
 interface HostSettingsDrawerProps {
   settings: HostSettings
@@ -84,6 +90,47 @@ export function HostSettingsDrawer({
                   </>
                 )}
               </button>
+            </div>
+
+            <label className="mt-3 flex cursor-pointer items-center justify-between border-t border-stone-800 pt-3 text-xs text-stone-300">
+              <span>Актерская модуляция тембра и NPC (Affective Dialog)</span>
+              <input
+                id="toggle-affective-dialog"
+                type="checkbox"
+                checked={settings.affectiveDialog ?? true}
+                onChange={(e) => onUpdate({ affectiveDialog: e.target.checked })}
+                className="h-4 w-4 accent-amber-500"
+              />
+            </label>
+
+            <div className="mt-3 border-t border-stone-800 pt-3">
+              <p className="mb-1.5 text-[11px] font-bold text-stone-400">
+                Базовый тембр Мастера (gemini-4-live)
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    ['Charon', 'Charon (Бархатный баритон Бреганова)'],
+                    ['Orus', 'Orus (Плотный бас-баритон)'],
+                    ['Fenrir', 'Fenrir (Хрипловатый драйв)'],
+                    ['Puck', 'Puck (Быстрый игровой тенор)'],
+                  ] as [ActorVoiceName, string][]
+                ).map(([vKey, vLabel]) => (
+                  <button
+                    key={vKey}
+                    id={`btn-voice-${vKey}`}
+                    type="button"
+                    onClick={() => onUpdate({ actorVoice: vKey })}
+                    className={`rounded-lg px-2.5 py-1.5 text-left text-[11px] font-bold transition ${
+                      (settings.actorVoice || 'Charon') === vKey
+                        ? 'bg-amber-500 text-stone-950'
+                        : 'bg-stone-800/85 text-stone-300 hover:bg-stone-700'
+                    }`}
+                  >
+                    {vLabel}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <label className="mt-3 flex cursor-pointer items-center justify-between border-t border-stone-800 pt-3 text-xs text-stone-300">

@@ -42,7 +42,12 @@ class RecordingMockActor:
     async def push_context_update(self) -> None:
         self.events.append(("context_update", "ok"))
 
-    async def apply_runtime_settings(self, api_key: str | None = None, force_demo: bool | None = None) -> None:
+    async def apply_runtime_settings(
+        self,
+        api_key: str | None = None,
+        force_demo: bool | None = None,
+        rotate_voice: bool = False,
+    ) -> None:
         pass
 
 
@@ -293,5 +298,40 @@ async def test_easter_egg_spotting_awards_gold_coin_once(tmp_path: Path) -> None
     assert res2["matched"] is True
     assert res2["alreadyFound"] is True
     assert player.goldCoins == start_coins + 1
+
+
+def test_breganov_vocal_acting_score_and_affective_live_config(tmp_path: Path) -> None:
+    from app.live_actor import GeminiLiveActor, synthesize_demo_voice_pcm
+
+    temp_store = CampaignStore(base_dir=tmp_path / "campaigns")
+    local_hub = DungeonHub(temp_store)
+    live_actor = GeminiLiveActor(local_hub)
+
+    cfg = live_actor._build_live_config(use_affective=True)
+    assert cfg.enable_affective_dialog is True
+    assert cfg.temperature == 0.95
+    assert cfg.speech_config is not None
+    assert cfg.speech_config.language_code == "ru-RU"
+    assert (
+        cfg.speech_config.voice_config.prebuilt_voice_config.voice_name == "Charon"  # type: ignore[union-attr]
+    )
+
+    sys_inst = build_actor_system_instruction(temp_store.state)
+    assert "Александра Бреганова" in sys_inst
+    assert "Уважаемая ассистесса" in sys_inst
+    assert "РЕГИСТР 3 — ВЫСОКОМЕРНЫЙ ЭЛЬФ" in sys_inst
+    assert "РЕГИСТР 4 — ВИЗГЛИВО-ХРИПЛАЯ МЕЛОЧЬ" in sys_inst
+    assert "РЕГИСТР 5 — ДРЕВНИЙ ХИЩНИК" in sys_inst
+
+    segs = [
+        {"register": "narrator", "text": "Бархатный рассказчик открывает сцену."},
+        {"register": "elf", "text": "Секундочку, предъявите декларацию!"},
+        {"register": "gnome", "text": "Убери руки, ушастый!"},
+        {"register": "boss", "text": "Заткнись, ящер."},
+        {"register": "assistant", "text": "Уважаемая ассистесса, дайте золотую монету."},
+    ]
+    pcm = synthesize_demo_voice_pcm("test", segments=segs)
+    assert len(pcm) > 48000
+
 
 

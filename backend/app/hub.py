@@ -145,7 +145,13 @@ class DungeonHub:
     async def broadcast_state(self) -> None:
         await self.broadcast_all({"type": "state_sync", "state": self.state.model_dump(by_alias=True)})
 
-    async def stream_gm_audio_to_table(self, pcm_24k_bytes: bytes, sample_rate: int = 24000, demo_tts_text: str | None = None) -> None:
+    async def stream_gm_audio_to_table(
+        self,
+        pcm_24k_bytes: bytes,
+        sample_rate: int = 24000,
+        demo_tts_text: str | None = None,
+        demo_voice_segments: list[dict[str, str]] | None = None,
+    ) -> None:
         """
         Send GM PCM audio EXCLUSIVELY to /table screens (PC/TV speakers).
         NEVER sent to /play mobile phones to prevent acoustic echo & feedback loops.
@@ -160,6 +166,8 @@ class DungeonHub:
         }
         if demo_tts_text:
             payload["demoTtsText"] = demo_tts_text
+        if demo_voice_segments:
+            payload["demoVoiceSegments"] = demo_voice_segments
         await self.broadcast_table(payload)
 
     # -------------------------------------------------------------------------

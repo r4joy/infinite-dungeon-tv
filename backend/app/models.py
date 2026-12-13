@@ -14,6 +14,7 @@ AdvantageMode = Literal["normal", "advantage", "disadvantage"]
 ToxicityLevel = Literal["soft", "standard", "trash"]
 FloorMode = Literal["hard_lock", "soft_takeover", "open_table"]
 ActorStatus = Literal["connecting", "listening", "speaking", "paused", "demo_ready", "reconnecting"]
+ActorVoiceName = Literal["Charon", "Orus", "Fenrir", "Puck"]
 
 
 STAT_LABELS_RU: dict[str, str] = {
@@ -200,6 +201,8 @@ class HostSettings(BaseModel):
     masterPaused: bool = False
     voiceVolume: float = 1.0
     musicVolume: float = 0.45
+    actorVoice: ActorVoiceName = "Charon"
+    affectiveDialog: bool = True
     forceDemoMode: bool = False
     maxCutscenesPerSession: int = 4
     minSceneImageIntervalSec: int = 60
@@ -258,6 +261,8 @@ class HostSettingsPatch(BaseModel):
     masterPaused: bool | None = None
     voiceVolume: float | None = None
     musicVolume: float | None = None
+    actorVoice: ActorVoiceName | None = None
+    affectiveDialog: bool | None = None
     forceDemoMode: bool | None = None
     geminiApiKey: str | None = None
 

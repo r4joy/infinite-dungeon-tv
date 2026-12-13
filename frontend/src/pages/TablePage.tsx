@@ -112,7 +112,8 @@ export function TablePage() {
               tableAudio.enqueuePcmBase64(
                 msg.pcmBase64,
                 msg.sampleRate || 24000,
-                msg.demoTtsText
+                msg.demoTtsText,
+                msg.demoVoiceSegments
               )
               break
             }

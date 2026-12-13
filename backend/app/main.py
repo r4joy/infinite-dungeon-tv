@@ -149,16 +149,24 @@ async def update_host_settings(patch: HostSettingsPatch) -> dict[str, Any]:
         hs.voiceVolume = max(0.0, min(1.5, patch.voiceVolume))
     if patch.musicVolume is not None:
         hs.musicVolume = max(0.0, min(1.0, patch.musicVolume))
+    voice_changed = False
+    if patch.actorVoice is not None and patch.actorVoice != hs.actorVoice:
+        hs.actorVoice = patch.actorVoice
+        voice_changed = True
+    if patch.affectiveDialog is not None and patch.affectiveDialog != hs.affectiveDialog:
+        hs.affectiveDialog = patch.affectiveDialog
+        voice_changed = True
     if patch.forceDemoMode is not None:
         hs.forceDemoMode = patch.forceDemoMode
 
     store.save()
     await hub.broadcast_state()
     await actor.push_context_update()
-    if patch.geminiApiKey is not None or patch.forceDemoMode is not None:
+    if patch.geminiApiKey is not None or patch.forceDemoMode is not None or voice_changed:
         await actor.apply_runtime_settings(
             api_key=patch.geminiApiKey,
             force_demo=patch.forceDemoMode,
+            rotate_voice=voice_changed,
         )
     return {"hostSettings": hs.model_dump(), "actor": hub.state.actor.model_dump()}
 

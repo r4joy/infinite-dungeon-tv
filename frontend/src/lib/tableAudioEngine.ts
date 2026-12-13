@@ -115,16 +115,46 @@ class TableAudioEngine {
     })
   }
 
-  enqueuePcmBase64(pcmBase64: string, sampleRate = 24000, demoTtsText?: string): void {
-    if (demoTtsText && 'speechSynthesis' in window) {
+  enqueuePcmBase64(
+    pcmBase64: string,
+    sampleRate = 24000,
+    demoTtsText?: string,
+    demoVoiceSegments?: Array<{ register: string; text: string }>
+  ): void {
+    if ((demoVoiceSegments?.length || demoTtsText) && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel()
-        const utter = new SpeechSynthesisUtterance(demoTtsText)
-        utter.lang = 'ru-RU'
-        utter.rate = 1.04
-        utter.pitch = 0.92
-        utter.volume = Math.min(1, this.voiceVolume)
-        window.speechSynthesis.speak(utter)
+        const voices = window.speechSynthesis.getVoices()
+        const ruVoice =
+          voices.find((v) => v.lang.startsWith('ru') && /male|dmitry|pavel|yuri|maxim/i.test(v.name)) ||
+          voices.find((v) => v.lang.startsWith('ru')) ||
+          null
+
+        const registerProfiles: Record<string, { rate: number; pitch: number }> = {
+          narrator: { rate: 0.96, pitch: 0.84 },   // Бархатный баритон Летописца
+          deadpan: { rate: 0.91, pitch: 0.78 },    // Вежливый покерфейс Бреганова
+          assistant: { rate: 0.94, pitch: 0.88 },  // «Уважаемая ассистесса...»
+          elf: { rate: 1.04, pitch: 1.18 },        // Высокомерный тенор Эльфанаэла
+          gnome: { rate: 1.26, pitch: 1.46 },      // Визгливый гном / гоблин
+          boss: { rate: 0.78, pitch: 0.52 },       // Суббасовый дракон / Маска
+        }
+
+        const segs =
+          demoVoiceSegments && demoVoiceSegments.length > 0
+            ? demoVoiceSegments
+            : [{ register: 'narrator', text: demoTtsText || '' }]
+
+        for (const seg of segs) {
+          if (!seg.text.trim()) continue
+          const prof = registerProfiles[seg.register] || registerProfiles.narrator
+          const utter = new SpeechSynthesisUtterance(seg.text)
+          utter.lang = 'ru-RU'
+          if (ruVoice) utter.voice = ruVoice
+          utter.rate = prof.rate
+          utter.pitch = prof.pitch
+          utter.volume = Math.min(1, this.voiceVolume)
+          window.speechSynthesis.speak(utter)
+        }
       } catch {
         // fallback purely to PCM audio buffer
       }

@@ -134,49 +134,74 @@ def build_actor_tools() -> list[types.Tool]:
     return [types.Tool(function_declarations=declarations)]
 
 
-def synthesize_demo_voice_pcm(text: str, sample_rate: int = 24000) -> bytes:
+REGISTER_BASE_FREQS: dict[str, list[float]] = {
+    "narrator": [122.0, 136.0, 128.0, 142.0, 116.0, 148.0],   # Бархатный баритон Бреганова
+    "deadpan": [116.0, 120.0, 114.0, 122.0, 112.0, 118.0],    # Сухой вежливый покерфейс
+    "assistant": [126.0, 138.0, 132.0, 144.0, 124.0, 136.0],  # «Уважаемая ассистесса...»
+    "elf": [164.0, 182.0, 172.0, 190.0, 158.0, 178.0],        # Высокомерный тенор Эльфанаэла
+    "gnome": [228.0, 256.0, 214.0, 268.0, 240.0, 276.0],      # Визгливый гном / гоблин
+    "boss": [82.0, 92.0, 86.0, 96.0, 78.0, 90.0],             # Суббасовый дракон / Маска
+}
+
+
+def synthesize_demo_voice_pcm(
+    text: str,
+    sample_rate: int = 24000,
+    segments: list[dict[str, str]] | None = None,
+) -> bytes:
     """
-    Generate warm, pleasant baritone speech-cadence PCM (24kHz 16-bit mono) for Demo Mode
+    Generate multi-register speech-cadence PCM (24kHz 16-bit mono) for Demo Mode
     so the /table Web Audio PCM streaming pipeline, waveform visualizer, auto-ducking,
-    and PTT barge-in cutoff work identically with or without live Gemini API credits.
+    and PTT barge-in cutoff reflect vocal timbre shifts across Narrator and NPCs.
     """
-    words = [w for w in text.split() if w.strip()]
-    duration_sec = min(3.4, max(0.9, len(words) * 0.14))
-    total_samples = int(sample_rate * duration_sec)
-    samples = bytearray(total_samples * 2)
+    active_segments = segments or [{"register": "narrator", "text": text}]
+    out = bytearray()
 
-    base_freqs = [128.0, 144.0, 136.0, 152.0, 120.0, 160.0]
-    phase = 0.0
-    syllable_len = max(1, int(sample_rate * 0.12))
+    for seg in active_segments:
+        seg_text = seg.get("text", "")
+        reg = seg.get("register", "narrator")
+        words = [w for w in seg_text.split() if w.strip()]
+        if not words:
+            continue
+        pace = 0.09 if reg == "gnome" else (0.17 if reg == "boss" else 0.13)
+        duration_sec = min(2.4, max(0.45, len(words) * pace))
+        total_samples = int(sample_rate * duration_sec)
+        buf = bytearray(total_samples * 2)
 
-    for i in range(total_samples):
-        syl_idx = i // syllable_len
-        pos_in_syl = (i % syllable_len) / syllable_len
-        # Smooth syllable envelope with natural pauses
-        env = math.sin(math.pi * min(1.0, pos_in_syl * 1.15)) ** 1.4
-        if syl_idx % 5 == 4:
-            env *= 0.18
-        # Fade in / out overall utterance
-        edge_fade = min(1.0, i / 900.0, (total_samples - i) / 1400.0)
-        freq = base_freqs[syl_idx % len(base_freqs)] * (1.0 + 0.025 * math.sin(i * 0.002))
-        phase += 2.0 * math.pi * freq / sample_rate
-        # Warm fundamental + soft 2nd & 3rd harmonics
-        val = (
-            0.62 * math.sin(phase)
-            + 0.26 * math.sin(2.0 * phase + 0.3)
-            + 0.12 * math.sin(3.0 * phase + 0.7)
-        )
-        pcm_int = int(max(-32000, min(32000, val * env * edge_fade * 10500)))
-        struct.pack_into("<h", samples, i * 2, pcm_int)
+        base_freqs = REGISTER_BASE_FREQS.get(reg, REGISTER_BASE_FREQS["narrator"])
+        phase = 0.0
+        syl_sec = 0.085 if reg == "gnome" else (0.15 if reg == "boss" else 0.115)
+        syllable_len = max(1, int(sample_rate * syl_sec))
 
-    return bytes(samples)
+        for i in range(total_samples):
+            syl_idx = i // syllable_len
+            pos_in_syl = (i % syllable_len) / syllable_len
+            env = math.sin(math.pi * min(1.0, pos_in_syl * 1.15)) ** 1.4
+            if syl_idx % 5 == 4:
+                env *= 0.16
+            edge_fade = min(1.0, i / 700.0, (total_samples - i) / 1100.0)
+            freq = base_freqs[syl_idx % len(base_freqs)] * (1.0 + 0.025 * math.sin(i * 0.002))
+            phase += 2.0 * math.pi * freq / sample_rate
+            val = (
+                0.62 * math.sin(phase)
+                + 0.26 * math.sin(2.0 * phase + 0.3)
+                + 0.12 * math.sin(3.0 * phase + 0.7)
+            )
+            pcm_int = int(max(-32000, min(32000, val * env * edge_fade * 10500)))
+            struct.pack_into("<h", buf, i * 2, pcm_int)
+
+        out.extend(buf)
+        # Deliberate 140ms theatrical Breganov pause between register shifts
+        out.extend(b"\x00\x00" * int(sample_rate * 0.14))
+
+    return bytes(out) if out else (b"\x00\x00" * int(sample_rate * 0.5))
 
 
 class GeminiLiveActor:
     """
     Persistent bidirectional voice Game Master powered by `gemini-4-live` (BidiGenerateContent)
-    with 9-minute idle auto-reconnect, Session Resumption, NON_BLOCKING show tools,
-    explicit PTT speaker tagging, and automatic ПЧК Demo Fallback.
+    with Affective Dialog vocal acting, 9-minute idle auto-reconnect, Session Resumption,
+    NON_BLOCKING show tools, explicit PTT speaker tagging, and multi-register ПЧК Demo Fallback.
     """
 
     def __init__(self, hub: DungeonHub) -> None:
@@ -215,7 +240,10 @@ class GeminiLiveActor:
                 pass
 
     async def apply_runtime_settings(
-        self, api_key: str | None = None, force_demo: bool | None = None
+        self,
+        api_key: str | None = None,
+        force_demo: bool | None = None,
+        rotate_voice: bool = False,
     ) -> None:
         changed = False
         if api_key is not None and api_key.strip():
@@ -226,8 +254,16 @@ class GeminiLiveActor:
             self._force_demo = force_demo
             self._resumption_handle = None
             changed = True
+        if rotate_voice:
+            self._resumption_handle = None
+            changed = True
         if changed:
             self._reconnect_event.set()
+            if self._session:
+                try:
+                    await self._session.close()
+                except Exception:
+                    pass
 
     async def _set_actor_status(
         self,
@@ -263,7 +299,7 @@ class GeminiLiveActor:
             await self._set_actor_status(
                 "reconnecting" if self.hub.state.actor.reconnectCount > 0 else "connecting",
                 mode="gemini_live",
-                note=f"Подключение к {settings.live_model}...",
+                note=f"Подключение к {settings.live_model} ({self.hub.state.hostSettings.actorVoice})...",
             )
 
             try:
@@ -302,24 +338,25 @@ class GeminiLiveActor:
         while not self._stop_event.is_set() and not self._reconnect_event.is_set():
             await asyncio.sleep(0.5)
 
-    async def _run_single_live_session(self) -> None:
-        client = genai.Client(
-            api_key=self._api_key,
-            http_options=types.HttpOptions(api_version="v1beta"),
-        )
+    def _build_live_config(self, use_affective: bool) -> types.LiveConnectConfig:
+        hs = self.hub.state.hostSettings
         resumption_cfg = (
             types.SessionResumptionConfig(handle=self._resumption_handle)
             if self._resumption_handle
             else types.SessionResumptionConfig()
         )
-
-        config = types.LiveConnectConfig(
+        return types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
+            temperature=0.95,
+            enable_affective_dialog=True if (use_affective and hs.affectiveDialog) else None,
             thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL),
             speech_config=types.SpeechConfig(
+                language_code="ru-RU",
                 voice_config=types.VoiceConfig(
-                    prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Charon")
-                )
+                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                        voice_name=hs.actorVoice or "Charon"
+                    )
+                ),
             ),
             realtime_input_config=types.RealtimeInputConfig(
                 automatic_activity_detection=types.AutomaticActivityDetection(disabled=True)
@@ -333,23 +370,59 @@ class GeminiLiveActor:
             tools=build_actor_tools(),
         )
 
-        self._reconnect_event.clear()
-        async with client.aio.live.connect(model=settings.live_model, config=config) as session:
-            self._session = session
-            self._session_started_at = time.time()
-            await self._set_actor_status(
-                "listening",
-                mode="gemini_live",
-                note=f"В эфире ({settings.live_model})",
-            )
+    async def _run_single_live_session(self) -> None:
+        # Prefer v1alpha when Affective Dialog is enabled (native emotional & NPC voice shifting),
+        # with automatic seamless fallback to v1beta if needed.
+        want_affective = self.hub.state.hostSettings.affectiveDialog
+        attempts: list[tuple[str, bool]] = (
+            [("v1alpha", True), ("v1beta", True), ("v1beta", False)]
+            if want_affective
+            else [("v1beta", False)]
+        )
 
-            watchdog_task = asyncio.create_task(self._nine_minute_watchdog())
+        last_exc: Exception | None = None
+        for api_ver, use_aff in attempts:
+            client = genai.Client(
+                api_key=self._api_key,
+                http_options=types.HttpOptions(api_version=api_ver),
+            )
+            config = self._build_live_config(use_affective=use_aff)
+            self._reconnect_event.clear()
             try:
-                await self._receive_loop(session)
-            finally:
-                self._session = None
-                watchdog_task.cancel()
-                self.hub.state.actor.reconnectCount += 1
+                async with client.aio.live.connect(model=settings.live_model, config=config) as session:
+                    self._session = session
+                    self._session_started_at = time.time()
+                    voice_label = self.hub.state.hostSettings.actorVoice
+                    aff_tag = " • Affective Acting" if use_aff else ""
+                    await self._set_actor_status(
+                        "listening",
+                        mode="gemini_live",
+                        note=f"В эфире ({settings.live_model} • {voice_label}{aff_tag})",
+                    )
+
+                    watchdog_task = asyncio.create_task(self._nine_minute_watchdog())
+                    try:
+                        await self._receive_loop(session)
+                    finally:
+                        self._session = None
+                        watchdog_task.cancel()
+                        self.hub.state.actor.reconnectCount += 1
+                    return
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                err_s = str(exc)
+                if "API key not valid" in err_s or "API_KEY_INVALID" in err_s:
+                    raise
+                logger.info(
+                    "Live connect attempt (%s, affective=%s) failed (%s), trying next fallback...",
+                    api_ver,
+                    use_aff,
+                    err_s,
+                )
+        if last_exc:
+            raise last_exc
 
     async def _nine_minute_watchdog(self) -> None:
         """
@@ -601,90 +674,189 @@ class GeminiLiveActor:
 
         post_tool: tuple[str, dict[str, Any]] | None = None
 
+        segments: list[dict[str, str]]
         if "[EASTER_EGG_SPOTTED]" in context_text:
-            reply = (
-                f"Ай да глаз-алмаз у {char_name}! Заметил культурную реликвию прямо посреди таможенного беспредела! "
-                f"Эльфанаэл нервно захлопывает светящийся золотом ларец, поправляет черные очки избранного "
-                f"и шепчет: «Вынесите золотую монету этому знатоку древних хроник!». Но шлагбаум все еще закрыт — ваш ход!"
-            )
+            segments = [
+                {
+                    "register": "narrator",
+                    "text": f"Густой речной туман на секунду замирает, когда {char_name} указывает пальцем прямо в сокровенную деталь сцены.",
+                },
+                {
+                    "register": "elf",
+                    "text": "Секундочку... Откуда этот бродяга знает древние хроники?!",
+                },
+                {
+                    "register": "assistant",
+                    "text": f"Уважаемая ассистесса, дайте, пожалуйста, {char_name} золотую монету — за безупречный культурный код. Что делаете дальше, господа?",
+                },
+            ]
         elif "[DIRECTOR_CUE: NEW_PLAYER_JOINED]" in context_text and player:
-            reply = (
-                f"Туман над пирсом рассеивается под раскат лютни: с треском распахивается деревянная будка "
-                f"с полумесяцем на двери, и оттуда, совсем как зеленый великан из болотной баллады, врывается "
-                f"{char_name} — {player.raceClass.lower()}! Инспектор Эльфанаэл стучит посохом о мост: "
-                f"«Ты не пройдешь без декларации!». {char_name}, слово тебе — как будешь выкручиваться?"
-            )
+            segments = [
+                {
+                    "register": "narrator",
+                    "text": (
+                        f"Деревянная дверь лесной будки с полумесяцем распахивается с треском, и на мокрые доски пирса "
+                        f"вываливается {char_name} — {player.raceClass.lower()}."
+                    ),
+                },
+                {
+                    "register": "elf",
+                    "text": "Это патруль Цитадели! Просьба предъявить декларацию... хотя вы же понимаете, что это не просьба.",
+                },
+                {
+                    "register": "deadpan",
+                    "text": f"Добро пожаловать в игру, {char_name}. Твой ход — как будешь выкручиваться?",
+                },
+            ]
         elif "КРИТИЧЕСКАЯ 1" in context_text:
-            reply = (
-                f"ЕДИНИЦА! О боги подземелий, {char_name}, это фиаско уровня наступить босой пяткой на рунический кубик LEGO! "
-                f"Ты пафосно шагаешь вперед, но поскальзываешься на капустном листе, роняя из-под полы банку подозрительно "
-                f"чистых синих кристаллов алхимика Гейзенберга прямо к сапогам Эльфанаэла! "
-                f"Два эльфа в черных сюртуках синхронно наставляют на вас свитки — кто спасет этого гения?"
-            )
+            segments = [
+                {
+                    "register": "deadpan",
+                    "text": (
+                        f"Критическая неудача. {char_name}, ты делаешь исполненный достоинства шаг вперед, "
+                        f"поскальзываешься на листе квашеной капусты и роняешь банку синих кристаллов прямо на сапоги инспектора."
+                    ),
+                },
+                {
+                    "register": "gnome",
+                    "text": "Ага, попались, контрабандисты! Шманай их телегу, вяжи их, вяжи!",
+                },
+                {
+                    "register": "deadpan",
+                    "text": "Напиши, пожалуйста, что репутация отряда только что пробила дно. Кто будет спасать этого гения тактики?",
+                },
+            ]
             post_tool = ("mood", {"mood": "battle"})
         elif "НАТУРАЛЬНАЯ 20" in context_text:
-            reply = (
-                f"ДВАДЦАТКА! Запомните этот миг — время вокруг замедляется, как в древнем пророчестве: «Ложки нет»! "
-                f"{char_name} уклоняется от эльфийской бюрократии под углом девяносто градусов, и сам Эльфанаэл "
-                f"хватается за щеки в немом крике восхищения, приоткрывая шлагбаум! Вынесите золотую монету избранному!"
-            )
+            segments = [
+                {
+                    "register": "narrator",
+                    "text": (
+                        f"Критическая удача! Время над речным мостом вязнет, словно в янтаре: {char_name} "
+                        f"уклоняется от деревянных ложек и казенных печатей под прямым углом."
+                    ),
+                },
+                {
+                    "register": "boss",
+                    "text": "Невероятно... Он начинает верить. Ложки действительно нет.",
+                },
+                {
+                    "register": "assistant",
+                    "text": "Уважаемая ассистесса, дайте, пожалуйста, золотую монету избранному. Шлагбаум приоткрыт — гоните телегу на мост?",
+                },
+            ]
             if pid:
                 post_tool = ("coin", {"playerId": pid, "reason": "Натуральная 20 в стиле Избранного!"})
         elif "[БРОСОК D20" in context_text and "УСПЕХ" in context_text:
-            reply = (
-                f"Красиво, {char_name}! Эльфанаэл задумчиво гладит пушистого белого кота, сидящего за тарелкой капустного салата, "
-                f"и говорит: «Знаешь, как в вольном порту называют четвертьфунтовый пирог с капустой? Рояль с капустой!». "
-                f"Пока он философствует, сонный стражник тянется к рогоже — что делаете дальше?"
-            )
+            segments = [
+                {
+                    "register": "deadpan",
+                    "text": f"И это успех. Отлично, {char_name}.",
+                },
+                {
+                    "register": "elf",
+                    "text": "Допустим, я вам почти поверил. Знаете, как в столице называют четвертьфунтовый пирог с капустой? Рояль с капустой.",
+                },
+                {
+                    "register": "narrator",
+                    "text": "Пока Эльфанаэл задумчиво гладит белого кота за тарелкой салата, сонный стражник тянется к рогоже на телеге. Ваш ход.",
+                },
+            ]
         elif "[БРОСОК D20" in context_text and "ПРОВАЛ" in context_text:
-            reply = (
-                f"Увы, {char_name}, инспектор смотрит на тебя с каменной симметрией консьержа из отеля «Гранд-Будапешт» "
-                f"и протягивает две склянки — красную и синюю: «Выбирай, путник: платишь пошлину или узнаешь, "
-                f"насколько глубока темница барона!». Самое время сжечь Золотую монету на переброс!"
-            )
+            segments = [
+                {
+                    "register": "deadpan",
+                    "text": f"К сожалению, этого недостаточно, {char_name}. Ни один мускул не дрогнул на лице таможенника.",
+                },
+                {
+                    "register": "elf",
+                    "text": "Это не моё, нам подкинули — я слышу это каждый день. Пройдемте в камеру досмотра.",
+                },
+                {
+                    "register": "assistant",
+                    "text": "Впрочем, если у тебя осталась золотая монета — уважаемая ассистесса с радостью примет её за переброс двадцатого кубика.",
+                },
+            ]
             post_tool = ("mood", {"mood": "suspense"})
         elif "[SECRET_WHISPER]" in context_text:
-            reply = (
-                f"Пока отряд спорит у сиреневой двери с золотой рамкой на глазке, в сумраке проворачивается "
-                f"афера, достойная цыганского табора из хроник Гая Ричи... Один из эльфов хватается за пояс: "
-                f"«Моя прелесть! Кто подрезал казенную печать?!». Господа авантюристы, ваши лица?"
-            )
+            segments = [
+                {
+                    "register": "narrator",
+                    "text": "Пока отряд вдохновенно спорит у сиреневой двери с золотой рамкой на глазке, в тени пирса совершается предельно тихий и подлый маневр.",
+                },
+                {
+                    "register": "gnome",
+                    "text": "Караул! Моя прелесть! Кто срезал казенную сургучную печать прямо с пояса?!",
+                },
+                {
+                    "register": "deadpan",
+                    "text": "Друзья мои, ваши честные лица прямо сейчас?",
+                },
+            ]
             post_tool = ("mood", {"mood": "comedy"})
         else:
             step = self._demo_turn_counter % 3
             if step == 1 and player:
                 stat = random.choice(["cha", "dex", "wis"])
                 dc = random.choice([12, 13, 14])
-                reply = (
-                    f"Охо-хо, {char_name}, ты тянешь руку к инспектору через весь стол кончиками пальцев — чисто фреска "
-                    f"«Сотворение взятки»! Эльфанаэл косится на синие кристаллы в вашей капусте и цедит: «Назови мое имя... "
-                    f"и кинь двадцаточку на проверку — посмотрим, поверит ли эльфийский патруль в эту сказку!»"
-                )
+                segments = [
+                    {
+                        "register": "narrator",
+                        "text": f"Ну что ж, дорогой мой {char_name}. Ты тянешь руку к инспектору через весь стол кончиками пальцев, словно на фреске старых мастеров.",
+                    },
+                    {
+                        "register": "elf",
+                        "text": "Секундочку. Вы всерьез полагаете подкупить патруль Цитадели одной монетой и вяленой рыбой?",
+                    },
+                    {
+                        "register": "deadpan",
+                        "text": "Кинь, пожалуйста, двадцатый кубик на проверку. Мне просто интересно, чем это закончится.",
+                    },
+                ]
                 post_tool = (
                     "roll",
                     {
                         "playerId": pid,
                         "stat": stat,
                         "dc": dc,
-                        "reason": f"Сотворение взятки перед инспектором Эльфанаэлом",
+                        "reason": "Сотворение взятки перед инспектором Эльфанаэлом",
                     },
                 )
             elif step == 2:
-                reply = (
-                    f"Четыре эльфийских бюрократа в темном окошке КПП выстраиваются ромбом, словно хор из «Богемской рапсодии», "
-                    f"и хором поют: «Мама мия, вынесите карточку этим контрабандистам!». "
-                    f"Изучайте схему Витрувианского Гоблина на столе и решайте, куда прячете бочонок!"
-                )
+                segments = [
+                    {
+                        "register": "narrator",
+                        "text": "В темном сводчатом окне будки из мрака проступают четыре бледных эльфийских лица, выстроенные идеальным ромбом.",
+                    },
+                    {
+                        "register": "elf",
+                        "text": "У вас есть что-нибудь запрещенное в телеге? Сверьтесь с нашим перечнем.",
+                    },
+                    {
+                        "register": "assistant",
+                        "text": f"Уважаемая ассистесса, вынесите, пожалуйста, список запрещённых товаров. {char_name}, под какой пункт прячете бочонок?",
+                    },
+                ]
                 post_tool = ("handout", {"handoutId": "handout_customs_01"})
             else:
-                reply = (
-                    f"На чердаке будки пес в котелке спокойно пьет чай у горящей свечи со взглядом «Это норма», "
-                    f"а из вашей телеги предательски булькает «Слеза Вепря»! За культурную дерзость {char_name} "
-                    f"получает монету от стола — идете по белой зебре моста, как ливерпульские барды, или торгуетесь дальше?"
-                )
+                segments = [
+                    {
+                        "register": "narrator",
+                        "text": "На стойке КПП желтый пес в котелке невозмутимо пьет чай рядом с горящей свечой, а из-под капусты на вашей телеге раздается предательское бульканье.",
+                    },
+                    {
+                        "register": "boss",
+                        "text": "Скажи моё имя, торговец... и открой этот бочонок.",
+                    },
+                    {
+                        "register": "assistant",
+                        "text": f"Уважаемая ассистесса, дайте, пожалуйста, {char_name} золотую монету — но я не скажу за что. Ваш ход, герои.",
+                    },
+                ]
                 if pid:
-                    post_tool = ("coin", {"playerId": pid, "reason": "За дерзкий поп-культурный отыгрыш!"})
+                    post_tool = ("coin", {"playerId": pid, "reason": "От Мастера (он не скажет за что)!"})
 
+        reply = " ".join(s["text"] for s in segments)
         await self._set_actor_status("speaking")
 
         if post_tool:
@@ -706,8 +878,8 @@ class GeminiLiveActor:
             elif kind == "mood":
                 await self.hub.actor_tool_set_music_mood(mood=args["mood"])
 
-        # Stream 24kHz PCM chunks + subtitle deltas exclusively to /table!
-        pcm_all = synthesize_demo_voice_pcm(reply, sample_rate=24000)
+        # Stream multi-register 24kHz PCM chunks + subtitle deltas exclusively to /table!
+        pcm_all = synthesize_demo_voice_pcm(reply, sample_rate=24000, segments=segments)
         chunk_bytes = 9600  # 200ms per chunk at 24kHz 16-bit mono
         words = reply.split()
         total_chunks = max(1, (len(pcm_all) + chunk_bytes - 1) // chunk_bytes)
@@ -720,8 +892,12 @@ class GeminiLiveActor:
                 return
             slice_pcm = pcm_all[idx * chunk_bytes : (idx + 1) * chunk_bytes]
             first_demo_tts = reply if idx == 0 else None
+            first_segments = segments if idx == 0 else None
             await self.hub.stream_gm_audio_to_table(
-                slice_pcm, sample_rate=24000, demo_tts_text=first_demo_tts
+                slice_pcm,
+                sample_rate=24000,
+                demo_tts_text=first_demo_tts,
+                demo_voice_segments=first_segments,
             )
             w_slice = words[idx * words_per_chunk : (idx + 1) * words_per_chunk]
             if w_slice:
