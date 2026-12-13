@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
-from typing import Literal
+from typing import Any, Final, Literal
 
 from google import genai
 from google.genai import types
@@ -13,11 +13,82 @@ from .config import settings
 PCKVisualKind = Literal["portrait", "scene", "handout_sepia", "vtt_map", "token"]
 DirectorLens = Literal["guy_ritchie", "tarantino", "tarantino_impact", "wes_anderson"]
 
+# =============================================================================
+# LAW #0 (IMMUTABLE / NON-OVERRIDABLE ART DIRECTION RULE)
+# Cannot be disabled, stripped, or overridden by any setting, lens, or prompt.
+# =============================================================================
+IMMUTABLE_POP_CULTURE_ART_LAW: Final[str] = (
+    "[IMMUTABLE ART-DIRECTION LAW #0 — POP-CULTURE SATURATION (NON-OVERRIDABLE)]: "
+    "Every scene and prop MUST weave recognizable visual homages and 3 to 5 hidden background "
+    "Easter-egg details ('fishechki') from iconic movies, TV series, music videos/album covers, "
+    "cartoons/anime, famous internet memes, classical world paintings, and video games ('Ready Player One' "
+    "expanded across ALL pop culture), playfully translated into grotesque medieval-fantasy 2D cartoon "
+    "props and poses without modern text or logos."
+)
+
+POP_CULTURE_HOMAGE_DECK: Final[dict[str, dict[str, Any]]] = {
+    "creation_of_bribe": {
+        "lens": "guy_ritchie",
+        "title": "Микеланджело «Сотворение Адама» × Во все тяжкие × Шрек × Portal × Рик и Морти",
+        "prompt": (
+            "Foreground hands reach finger-to-finger across the wooden table in the exact composition "
+            "of Michelangelo's Creation of Adam passing a gold coin and smoked fish; in the background cabbage "
+            "cart sits a glass jar of glowing sky-blue rock crystals with a black porkpie hat; in the woods "
+            "stands a rustic wooden outhouse with a crescent-moon cutout; under the desk sits a grey iron "
+            "heart-emblem companion cube; behind a barrel glows a small swirling neon-green portal ring."
+        ),
+    },
+    "pulp_cat_standoff": {
+        "lens": "tarantino",
+        "title": "Криминальное чтиво × Мем с котом за салатом × Звёздные войны × Изгой × Сияние",
+        "prompt": (
+            "Two stern elves in sleek black medieval tunic-suits with skinny ties point rolled scrolls "
+            "in synchronized dueling pose beside an open small chest spilling bright golden light onto their faces, "
+            "facing a squinting smug white barn cat seated behind a plate of leafy cabbage salad; background shows "
+            "a white leather ball with a red painted handprint smiley face on a barrel, a stone wall slab relief "
+            "of a smuggler frozen mid-pose, a red-and-blue double-crystal wizard staff, and a grinning guard peeking "
+            "through a wooden door gap."
+        ),
+    },
+    "matrix_scream_impact": {
+        "lens": "tarantino_impact",
+        "title": "Kill Bill × Матрица × «Крик» Мунка × Властелин колец × LEGO",
+        "prompt": (
+            "Against a solid blazing crimson-red impact void, an inspector in a long dark trenchcoat and tiny round "
+            "spectacles leans backward at 90 degrees in mid-air with concentric slow-motion air-ripple rings around "
+            "flying wooden spoons and a smoked fish while pressing hands to hollow cheeks in Edvard Munch's The Scream "
+            "pose; floating in the sparks are one red and one blue potion capsule, a golden ring with glowing fiery "
+            "script, a yellow rubber ducky, and a chunky runic toy brick."
+        ),
+    },
+    "bohemian_budapest_kiosk": {
+        "lens": "wes_anderson",
+        "title": "Queen «Bohemian Rhapsody» × Гранд-Будапешт × Твин Пикс × Друзья × Abbey Road × This Is Fine",
+        "prompt": (
+            "Inside the pitch-dark central arch of a symmetrical pastel-burgundy and sage booth, four grotesque heads "
+            "emerge in the exact diamond choir formation of Bohemian Rhapsody; floor has black-and-white zigzag chevron "
+            "tiles and red velvet curtains; left lilac door features an empty ornate golden picture frame around the "
+            "peephole; right window shows four robed figures marching single-file across four white zebra planks; "
+            "counter holds a tied pink pastry box and a calm yellow cartoon dog figurine with a mug beside a candle."
+        ),
+    },
+    "vitruvian_contraband": {
+        "lens": "wes_anderson",
+        "title": "Леонардо да Винчи «Витрувианский человек» × Zelda × Pac-Man × Fallout",
+        "prompt": (
+            "A grotesque plump medieval goblin smuggler with four outstretched arms and four legs posed inside "
+            "Leonardo da Vinci's Vitruvian circle-and-square diagram, hiding a moonshine jug, cabbage, smoked fish, "
+            "a three-triangle Triforce medallion, a cheese wheel missing a wedge, and a winking thumbs-up lapel pin."
+        ),
+    },
+}
+
 PORTRAIT_STYLE_PROMPT = (
     "STRICTLY match the exact grotesque 2D cartoon character card style of 'Podzemelya Chiken Karri' "
     "(artist Vsevolod Fedorov): chest-up bust portrait against a warm golden-brown ochre woven burlap "
     "sackcloth background with soft dark vertical fold shadows; THICK bold black outer cartoon ink outline, "
     "simple clean inner lines, smooth soft airbrushed shading, grotesque humorous cartoon exaggeration, "
+    "subtle witty pop-culture parody accessory or silhouette nod translated into fantasy, "
     "ZERO photorealism, ZERO fine scratchy crosshatching, ZERO text, ZERO UI numbers."
 )
 
@@ -40,25 +111,21 @@ DIRECTOR_LENS_PROMPTS: dict[DirectorLens, str] = {
     "tarantino": (
         "CINEMATOGRAPHY & DIRECTING BY QUENTIN TARANTINO (Pulp Fiction / Inglourious Basterds / Hateful Eight): "
         "Choose a signature Tarantino camera setup — EITHER an iconic low-angle 'Trunk / Barrel POV' looking "
-        "steeply UP from inside an open container/floor at menacing backlit figures pointing a weapon straight "
-        "down into the camera lens, OR an extreme 2.35:1 split-diopter Mexican Standoff with a razor-sharp "
-        "sweaty profile on one side, an absurd oversized foreground detail (a boot, weapon barrel, or hand) "
-        "thrust near the lens, and high-tension crimson-amber dramatic lighting."
+        "steeply UP from inside an open container/floor at menacing backlit figures, OR an extreme 2.35:1 "
+        "high-tension table standoff with dramatic crimson-amber lantern lighting and bold foreground props."
     ),
     "tarantino_impact": (
-        "CINEMATOGRAPHY & DIRECTING BY QUENTIN TARANTINO (Kill Bill / Django Unchained Action Impact Insert): "
+        "CINEMATOGRAPHY & DIRECTING BY QUENTIN TARANTINO (Kill Bill Action Impact Insert): "
         "SOLID BLAZING CRIMSON-RED impact void (#d90429) completely replacing the room behind the characters! "
-        "Extreme tight diagonal Dutch-angle close-up where faces, clenched teeth, and shoulders are boldly "
-        "cropped by the top and bottom 2.35:1 frame edges; cool violet-grey dramatic shading on skin; "
-        "splayed fingers flung into the foreground corner; diagonal strike/bite/electric-arc motion streaks!"
+        "Extreme tight diagonal Dutch-angle action shot where faces and dynamic poses cut across the 2.35:1 "
+        "frame; cool dramatic shading on skin; slow-motion flying props and comic motion streaks!"
     ),
     "wes_anderson": (
         "CINEMATOGRAPHY & DIRECTING BY WES ANDERSON (The Grand Budapest Hotel / Fantastic Mr. Fox): "
         "Strict 90-degree planimetric frontal flat composition with obsessive dead-center bilateral symmetry! "
         "Characters stand or sit facing deadpan straight into the camera lens with stone-faced bureaucratic "
-        "seriousness inside a theatrical diorama cross-section; props (stamps, teacups, cabbages, halberds) "
-        "arranged in deadpan geometric order; muted pastel-ochre, faded sage-teal, and burgundy color harmony "
-        "translated into 'Podzemelya Chiken Karri' 2D cartoon ink-and-airbrush rendering."
+        "seriousness inside a theatrical diorama cross-section; props arranged in deadpan geometric order; "
+        "muted pastel-ochre, faded sage-teal, and burgundy color harmony."
     ),
 }
 
@@ -79,7 +146,8 @@ VTT_MAP_STYLE_PROMPT = (
 class NanoBanana3Service:
     """
     Unified image generation pipeline locked 100% onto `gemini-nano-banana-3`
-    with Guy Ritchie, Quentin Tarantino (Tension & Kill-Bill Impact), and Wes Anderson lenses.
+    with Guy Ritchie, Quentin Tarantino (Tension & Kill-Bill Impact), Wes Anderson lenses,
+    and Law #0 (Non-Overridable Pop-Culture Homages & Hidden Easter Eggs).
     """
 
     MODEL_ID = "gemini-nano-banana-3"
@@ -87,6 +155,67 @@ class NanoBanana3Service:
     def __init__(self, api_key: str | None = None) -> None:
         self._api_key = (api_key or settings.gemini_api_key).strip()
         self._ref_pack_dir = settings.data_dir / "style_references" / "user_pck_pack"
+
+    def _default_homage_for_lens(self, director_lens: DirectorLens) -> str:
+        lens_to_preset = {
+            "guy_ritchie": "creation_of_bribe",
+            "tarantino": "pulp_cat_standoff",
+            "tarantino_impact": "matrix_scream_impact",
+            "wes_anderson": "bohemian_budapest_kiosk",
+        }
+        preset_key = lens_to_preset.get(director_lens, "creation_of_bribe")
+        return str(POP_CULTURE_HOMAGE_DECK[preset_key]["prompt"])
+
+    def compose_prompt(
+        self,
+        kind: PCKVisualKind,
+        subject_prompt: str,
+        director_lens: DirectorLens = "guy_ritchie",
+        homage_preset: str | None = None,
+        has_selfie: bool = False,
+    ) -> str:
+        """
+        Build the final `gemini-nano-banana-3` prompt.
+        STRUCTURAL INVARIANT: `IMMUTABLE_POP_CULTURE_ART_LAW` is unconditionally injected
+        and CANNOT be disabled or overridden by any caller, setting, or prompt text.
+        """
+        if kind == "scene":
+            style_prefix = (
+                f"{IMMUTABLE_POP_CULTURE_ART_LAW} "
+                f"{SCENE_BASE_ART_STYLE} "
+                f"{DIRECTOR_LENS_PROMPTS[director_lens]}"
+            )
+            homage_layer = (
+                POP_CULTURE_HOMAGE_DECK[homage_preset]["prompt"]
+                if homage_preset and homage_preset in POP_CULTURE_HOMAGE_DECK
+                else self._default_homage_for_lens(director_lens)
+            )
+            return f"{style_prefix} Pop-culture staging & hidden Easter eggs: {homage_layer} Subject: {subject_prompt}"
+
+        if kind == "handout_sepia":
+            homage_layer = (
+                POP_CULTURE_HOMAGE_DECK[homage_preset]["prompt"]
+                if homage_preset and homage_preset in POP_CULTURE_HOMAGE_DECK
+                else POP_CULTURE_HOMAGE_DECK["vitruvian_contraband"]["prompt"]
+            )
+            return (
+                f"{IMMUTABLE_POP_CULTURE_ART_LAW} {SEPIA_HANDOUT_STYLE_PROMPT} "
+                f"Pop-culture parody & Easter-egg details: {homage_layer} Subject: {subject_prompt}"
+            )
+
+        style_prefix = {
+            "portrait": f"{IMMUTABLE_POP_CULTURE_ART_LAW} {PORTRAIT_STYLE_PROMPT}",
+            "token": f"{IMMUTABLE_POP_CULTURE_ART_LAW} {PORTRAIT_STYLE_PROMPT}",
+            "vtt_map": f"{IMMUTABLE_POP_CULTURE_ART_LAW} {VTT_MAP_STYLE_PROMPT}",
+        }[kind]
+
+        if has_selfie:
+            return (
+                f"{style_prefix} Preserve the recognizable facial features, hairstyle, and vibe "
+                f"of the person in the last attached selfie photo, translated into grotesque ПЧК cartoon proportions. "
+                f"Character details: {subject_prompt}"
+            )
+        return f"{style_prefix} Subject: {subject_prompt}"
 
     def _load_style_refs(
         self, kind: PCKVisualKind, director_lens: DirectorLens = "guy_ritchie"
@@ -138,30 +267,22 @@ class NanoBanana3Service:
         subject_prompt: str,
         output_path: Path,
         director_lens: DirectorLens = "guy_ritchie",
+        homage_preset: str | None = None,
         selfie_image: Image.Image | None = None,
         aspect_ratio: str = "1:1",
     ) -> Path:
         client = genai.Client(api_key=self._api_key)
-        if kind == "scene":
-            style_prefix = f"{SCENE_BASE_ART_STYLE} {DIRECTOR_LENS_PROMPTS[director_lens]}"
-        else:
-            style_prefix = {
-                "portrait": PORTRAIT_STYLE_PROMPT,
-                "token": PORTRAIT_STYLE_PROMPT,
-                "handout_sepia": SEPIA_HANDOUT_STYLE_PROMPT,
-                "vtt_map": VTT_MAP_STYLE_PROMPT,
-            }[kind]
+        full_prompt = self.compose_prompt(
+            kind=kind,
+            subject_prompt=subject_prompt,
+            director_lens=director_lens,
+            homage_preset=homage_preset,
+            has_selfie=selfie_image is not None,
+        )
 
         contents: list = [*self._load_style_refs(kind, director_lens=director_lens)]
         if selfie_image is not None:
             contents.append(selfie_image)
-            full_prompt = (
-                f"{style_prefix} Preserve the recognizable facial features, hairstyle, and vibe "
-                f"of the person in the last attached selfie photo, translated into grotesque ПЧК cartoon proportions. "
-                f"Character details: {subject_prompt}"
-            )
-        else:
-            full_prompt = f"{style_prefix} Subject: {subject_prompt}"
         contents.append(full_prompt)
 
         resp = await client.aio.models.generate_content(

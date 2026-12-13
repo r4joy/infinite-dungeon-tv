@@ -310,6 +310,123 @@ class DungeonHub:
             )
             await self.actor.inject_turn_text(cue, trigger_reply=True)
 
+    async def handle_spot_easter_egg(self, player_id: str, guess_text: str) -> dict[str, Any]:
+        """
+        Match a player's spotted pop-culture Easter egg ('фишечка') against the scene's
+        hidden references, mark it discovered, reward a Gold Coin, and notify the Master!
+        """
+        player = self.get_player(player_id)
+        clean_guess = guess_text.strip()
+        if not player or len(clean_guess) < 2:
+            return {"matched": False, "reason": "empty"}
+
+        # Pool all Easter eggs across active camera shot, other scene shots, and handouts
+        active_shot = next(
+            (s for s in self.state.currentScene.cameraShots if s.lens == self.state.currentScene.activeLens),
+            None,
+        )
+        candidate_eggs: list[str] = []
+        if active_shot:
+            candidate_eggs.extend(active_shot.easterEggs)
+        for shot in self.state.currentScene.cameraShots:
+            for egg in shot.easterEggs:
+                if egg not in candidate_eggs:
+                    candidate_eggs.append(egg)
+        for h in self.state.handoutHistory:
+            for egg in h.easterEggs:
+                if egg not in candidate_eggs:
+                    candidate_eggs.append(egg)
+
+        synonym_hints: dict[str, tuple[str, ...]] = {
+            "Сотворение Адама": ("адам", "микеланджел", "пальц", "фреск", "сикстин"),
+            "Во все тяжкие": ("тяжк", "хайзенберг", "кристалл", "шляп", "breaking", "мет"),
+            "Шрек": ("шрек", "shrek", "туалет", "сортир", "будк", "полумесяц"),
+            "Portal": ("portal", "портал куб", "куб", "компаньон", "сердечк", "сердц"),
+            "Рик и Морти": ("рик", "морти", "rick", "зелен", "портал"),
+            "Криминальное чтиво": ("чтив", "pulp", "тарантин", "ларец", "чемодан", "траволт", "костюм"),
+            "Женщина орёт на кота": ("кот", "салат", "мем с котом", "белый кот"),
+            "Звёздные войны": ("звездн", "звёздн", "карбонит", "хан соло", "световой меч", "джедай", "star wars"),
+            "Изгой": ("уилсон", "wilson", "мяч", "изгой", "ладон"),
+            "Сияние": ("сияни", "shining", "джонни", "двер", "стражник в двери"),
+            "Bullet-Time": ("матриц", "matrix", "нео", "neo", "ложк", "уклонен", "пул"),
+            "Крик": ("крик", "мунк", "scream", "щек"),
+            "капсулы выбора": ("красн", "синя", "таблетк", "капсул", "морфеус"),
+            "Властелин колец": ("кольц", "властелин", "саурон", "прелесть", "фродо", "lotr"),
+            "LEGO": ("лего", "lego", "уточк", "утка", "резинов"),
+            "Bohemian Rhapsody": ("queen", "квин", "богем", "рапсод", "фредди", "четыре голов", "ромб"),
+            "Друзья": ("друзь", "friends", "рамк", "моник", "сиренев", "глазок"),
+            "Твин Пикс": ("твин", "пикс", "twin", "зигзаг", "красные штор", "вигвам"),
+            "Abbey Road": ("битлз", "beatles", "abbey", "зебр", "четверо идут"),
+            "This Is Fine": ("будапешт", "mendl", "розов", "this is fine", "пес", "собак", "свеч"),
+            "Витрувианский": ("витрувиан", "да винчи", "четыре рук", "леонардо"),
+            "Zelda": ("зельд", "zelda", "трифорс", "triforce", "треугольник"),
+            "Pac-Man": ("пакман", "pac-man", "pacman", "сыр"),
+            "Fallout": ("фоллаут", "fallout", "vault", "волт", "значок"),
+        }
+
+        lower_guess = clean_guess.lower()
+        tokens = [w for w in lower_guess.replace("«", " ").replace("»", " ").split() if len(w) >= 3]
+
+        matched_egg: str | None = None
+        for egg in candidate_eggs:
+            egg_low = egg.lower()
+            if any(tok in egg_low for tok in tokens):
+                matched_egg = egg
+                break
+            for marker, kws in synonym_hints.items():
+                if marker.lower() in egg_low and any(kw in lower_guess for kw in kws):
+                    matched_egg = egg
+                    break
+            if matched_egg:
+                break
+
+        if not matched_egg:
+            await self.broadcast_players(
+                {
+                    "type": "easter_egg_feedback",
+                    "matched": False,
+                    "message": "Мастер прищурился: присмотрись к деталям на ТВ повнимательнее (в кадре спрятано 5 отсылок)!",
+                },
+                only_player_id=player_id,
+            )
+            return {"matched": False, "reason": "not_recognized"}
+
+        already_found = matched_egg in self.state.currentScene.discoveredEasterEggs
+        if not already_found:
+            self.state.currentScene.discoveredEasterEggs.append(matched_egg)
+            await self.actor_tool_award_gold_coin(
+                player_id=player.id,
+                reason=f"Найдена пасхалка: {matched_egg.split(' — ')[0]}!",
+            )
+        else:
+            self.store.save()
+
+        await self.broadcast_players(
+            {
+                "type": "easter_egg_feedback",
+                "matched": True,
+                "alreadyFound": already_found,
+                "egg": matched_egg,
+                "message": (
+                    f"БИНГО! +1 Золотая монета за культурный код: {matched_egg}"
+                    if not already_found
+                    else f"Эту фишечку стол уже открыл: {matched_egg}"
+                ),
+            },
+            only_player_id=player_id,
+        )
+        await self.broadcast_state()
+
+        if not already_found and self.actor and not self.state.hostSettings.masterPaused:
+            await self.actor.inject_turn_text(
+                f"[EASTER_EGG_SPOTTED] Игрок {player.characterName} ({player.realName}) "
+                f"зорко нашел на экране пасхалку: «{matched_egg}» и получил Золотую монету! "
+                f"Иронично похвали его культурный багаж в образе!",
+                trigger_reply=True,
+            )
+
+        return {"matched": True, "alreadyFound": already_found, "egg": matched_egg}
+
     async def handle_player_roll(
         self,
         player_id: str,

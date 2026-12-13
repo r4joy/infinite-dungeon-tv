@@ -47,6 +47,8 @@ class HandoutCard(BaseModel):
     title: str
     bodyText: str
     imageUrl: str | None = None
+    homageTitle: str = ""
+    easterEggs: list[str] = Field(default_factory=list)
     createdAt: float = Field(default_factory=time.time)
 
 
@@ -55,6 +57,8 @@ class SceneCameraShot(BaseModel):
     lens: DirectorLens
     label: str
     imageUrl: str
+    homageTitle: str = ""
+    easterEggs: list[str] = Field(default_factory=list)
 
 
 class SceneState(BaseModel):
@@ -64,6 +68,7 @@ class SceneState(BaseModel):
     backgroundImageUrl: str
     activeLens: DirectorLens = "guy_ritchie"
     cameraShots: list[SceneCameraShot] = Field(default_factory=list)
+    discoveredEasterEggs: list[str] = Field(default_factory=list)
     mapGrid: MapGrid = Field(default_factory=MapGrid)
     activeHandout: HandoutCard | None = None
 

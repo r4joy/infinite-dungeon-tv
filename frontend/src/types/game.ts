@@ -27,6 +27,8 @@ export interface HandoutCard {
   title: string
   bodyText: string
   imageUrl?: string | null
+  homageTitle?: string
+  easterEggs?: string[]
   createdAt: number
 }
 
@@ -35,6 +37,8 @@ export interface SceneCameraShot {
   lens: DirectorLens
   label: string
   imageUrl: string
+  homageTitle?: string
+  easterEggs?: string[]
 }
 
 export interface SceneState {
@@ -44,6 +48,7 @@ export interface SceneState {
   backgroundImageUrl: string
   activeLens?: DirectorLens
   cameraShots?: SceneCameraShot[]
+  discoveredEasterEggs?: string[]
   mapGrid: MapGrid
   activeHandout?: HandoutCard | null
 }

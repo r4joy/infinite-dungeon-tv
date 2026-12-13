@@ -262,6 +262,8 @@ async def ws_play_endpoint(ws: WebSocket, player_id: str) -> None:
                 await hub.handle_use_ability(player_id, str(msg.get("abilityId", "")))
             elif mtype == "secret_whisper":
                 await hub.handle_secret_whisper(player_id, str(msg.get("text", "")))
+            elif mtype == "spot_easter_egg":
+                await hub.handle_spot_easter_egg(player_id, str(msg.get("text", "")))
             elif mtype == "text_utterance":
                 await hub.handle_player_text_utterance(player_id, str(msg.get("text", "")))
             elif mtype == "toggle_afk":

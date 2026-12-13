@@ -52,6 +52,8 @@ export function TablePage() {
   const [qrCollapsed, setQrCollapsed] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [showHostSettings, setShowHostSettings] = useState(false)
+  const [showEggRadar, setShowEggRadar] = useState(false)
+  const [revealEggSpoilers, setRevealEggSpoilers] = useState(false)
   const [inspectedHeroId, setInspectedHeroId] = useState<string | null>(null)
   const [liveSubtitle, setLiveSubtitle] = useState('')
   const [visibleDiceResult, setVisibleDiceResult] = useState<DiceRollResult | null>(null)
@@ -355,6 +357,92 @@ export function TablePage() {
                 })}
               </div>
             )}
+
+            {/* Law #0 Pop-Culture Easter-Egg Radar Pill */}
+            {(() => {
+              const activeShot = state.currentScene.cameraShots?.find(
+                (s) => s.lens === (state.currentScene.activeLens || 'guy_ritchie')
+              )
+              const shotEggs = activeShot?.easterEggs || []
+              if (!shotEggs.length) return null
+              const discovered = state.currentScene.discoveredEasterEggs || []
+              const foundInShot = shotEggs.filter((e) => discovered.includes(e)).length
+              return (
+                <div className="relative">
+                  <button
+                    id="btn-easter-egg-radar"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setShowEggRadar((v) => !v)
+                    }}
+                    className="flex items-center gap-1.5 rounded-xl bg-stone-950/85 px-3 py-1.5 text-[11px] font-extrabold text-amber-200 ring-1 ring-amber-300/30 transition hover:bg-stone-900"
+                  >
+                    <Compass className="h-3.5 w-3.5 text-amber-400" />
+                    <span>
+                      Пасхалки в кадре: {foundInShot}/{shotEggs.length}
+                    </span>
+                  </button>
+
+                  {showEggRadar && (
+                    <div
+                      id="easter-egg-radar-panel"
+                      onClick={(e) => e.stopPropagation()}
+                      className="tavern-panel absolute top-11 left-0 z-40 w-96 rounded-2xl p-4 shadow-2xl"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-extrabold tracking-wider text-amber-400 uppercase">
+                          Закон #0: Поп-культурный код ПЧК
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowEggRadar(false)}
+                          className="rounded-md p-0.5 text-stone-400 hover:text-amber-200"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      {revealEggSpoilers && activeShot?.homageTitle && (
+                        <p className="mt-1 text-xs font-bold text-amber-100">
+                          {activeShot.homageTitle}
+                        </p>
+                      )}
+                      <ul className="mt-2.5 space-y-1.5 text-xs">
+                        {shotEggs.map((egg, idx) => {
+                          const isFound = discovered.includes(egg)
+                          return (
+                            <li
+                              key={egg}
+                              className={`rounded-lg px-2.5 py-1.5 ${
+                                isFound
+                                  ? 'bg-emerald-950/80 font-bold text-emerald-200 ring-1 ring-emerald-400/30'
+                                  : 'bg-stone-900/85 text-stone-300'
+                              }`}
+                            >
+                              {isFound
+                                ? `✓ ${egg}`
+                                : revealEggSpoilers
+                                  ? `• ${egg}`
+                                  : `🔒 Фишечка #${idx + 1} — найди на экране с телефона (+1 монета)`}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                      <button
+                        id="btn-reveal-egg-spoilers"
+                        type="button"
+                        onClick={() => setRevealEggSpoilers((v) => !v)}
+                        className="mt-3 w-full rounded-lg bg-stone-800 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-stone-700"
+                      >
+                        {revealEggSpoilers
+                          ? 'Скрыть подсказки от игроков'
+                          : 'Шпаргалка хоста: показать все отсылки'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
           </div>
         </div>
 

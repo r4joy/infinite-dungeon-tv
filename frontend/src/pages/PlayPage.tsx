@@ -56,6 +56,8 @@ export function PlayPage() {
   const [advantageMode, setAdvantageMode] = useState<AdvantageMode>('normal')
   const [whisperText, setWhisperText] = useState('')
   const [whisperSentNote, setWhisperSentNote] = useState<string | null>(null)
+  const [eggGuess, setEggGuess] = useState('')
+  const [eggFeedbackNote, setEggFeedbackNote] = useState<{ ok: boolean; text: string } | null>(null)
   const [myLastRoll, setMyLastRoll] = useState<DiceRollResult | null>(null)
 
   const wsRef = useRef<WebSocket | null>(null)
@@ -146,6 +148,14 @@ export function PlayPage() {
             case 'whisper_ack': {
               setWhisperSentNote('Тайный шепот доставлен Мастеру!')
               window.setTimeout(() => setWhisperSentNote(null), 3000)
+              break
+            }
+            case 'easter_egg_feedback': {
+              setEggFeedbackNote({
+                ok: Boolean(msg.matched),
+                text: String(msg.message || ''),
+              })
+              window.setTimeout(() => setEggFeedbackNote(null), 5000)
               break
             }
           }
@@ -275,6 +285,15 @@ export function PlayPage() {
       JSON.stringify({ type: 'secret_whisper', text: whisperText.trim() })
     )
     setWhisperText('')
+  }
+
+  const sendSpotEasterEgg = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!eggGuess.trim() || !wsRef.current) return
+    wsRef.current.send(
+      JSON.stringify({ type: 'spot_easter_egg', text: eggGuess.trim() })
+    )
+    setEggGuess('')
   }
 
   const toggleAfk = () => {
@@ -459,7 +478,7 @@ export function PlayPage() {
           [
             ['actions', 'Действия'],
             ['hero', 'Герой'],
-            ['whisper', 'Шепот и реквизит'],
+            ['whisper', 'Пасхалки и шепот'],
           ] as [MobileTab, string][]
         ).map(([tabKey, label]) => (
           <button
@@ -747,6 +766,48 @@ export function PlayPage() {
 
         {activeTab === 'whisper' && (
           <div className="space-y-3">
+            {/* Pop-Culture Easter-Egg Hunter (+1 Gold Coin) */}
+            <form
+              onSubmit={sendSpotEasterEgg}
+              className="tavern-panel space-y-2.5 rounded-2xl p-4 ring-1 ring-amber-400/25"
+            >
+              <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-300 uppercase">
+                <Sparkles className="h-4 w-4" /> Нашёл пасхалку на ТВ! (+1 монета)
+              </p>
+              <p className="text-[11px] text-stone-300">
+                В каждом кадре спрятаны отсылки к кино, сериалам, мемам, живописи, музыке и играм. Заметил фишечку? Напиши и получи Золотую монету!
+              </p>
+              <div className="flex gap-2">
+                <input
+                  id="input-spot-easter-egg"
+                  type="text"
+                  value={eggGuess}
+                  onChange={(e) => setEggGuess(e.target.value)}
+                  placeholder="Например: Хайзенберг, кот с салатом, Шрек, Portal..."
+                  className="flex-1 rounded-xl border border-stone-700 bg-stone-950 px-3 py-2.5 text-xs text-amber-50 focus:border-amber-400 focus:outline-none"
+                />
+                <button
+                  id="btn-spot-easter-egg"
+                  type="submit"
+                  className="rounded-xl bg-amber-500 px-3.5 py-2.5 text-xs font-extrabold text-stone-950 shadow"
+                >
+                  Заявить!
+                </button>
+              </div>
+              {eggFeedbackNote && (
+                <p
+                  id="easter-egg-feedback-banner"
+                  className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-bold ${
+                    eggFeedbackNote.ok
+                      ? 'bg-emerald-950/90 text-emerald-300 ring-1 ring-emerald-400/40'
+                      : 'bg-stone-900 text-amber-200'
+                  }`}
+                >
+                  {eggFeedbackNote.text}
+                </p>
+              )}
+            </form>
+
             <form
               onSubmit={sendSecretWhisper}
               className="tavern-panel space-y-2.5 rounded-2xl p-4"

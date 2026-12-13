@@ -244,3 +244,54 @@ async def test_director_camera_lenses_switch_scene_shots(tmp_path: Path) -> None
         "wes_anderson",
     }
 
+
+def test_immutable_pop_culture_law_cannot_be_overridden(tmp_path: Path) -> None:
+    from app.nano_banana import IMMUTABLE_POP_CULTURE_ART_LAW, NanoBanana3Service
+    from app.prompts import (
+        IMMUTABLE_POP_CULTURE_NARRATIVE_LAW,
+        build_actor_system_instruction,
+        build_director_system_instruction,
+    )
+
+    svc = NanoBanana3Service(api_key="test")
+    for lens in ("guy_ritchie", "tarantino", "tarantino_impact", "wes_anderson"):
+        p_scene = svc.compose_prompt("scene", "Plain empty room", director_lens=lens)  # type: ignore[arg-type]
+        assert IMMUTABLE_POP_CULTURE_ART_LAW in p_scene
+
+    for kind in ("portrait", "token", "handout_sepia", "vtt_map"):
+        p_other = svc.compose_prompt(kind, "Simple subject")  # type: ignore[arg-type]
+        assert IMMUTABLE_POP_CULTURE_ART_LAW in p_other
+
+    temp_store = CampaignStore(base_dir=tmp_path / "campaigns")
+    for tox in ("soft", "standard", "trash"):
+        temp_store.state.hostSettings.toxicityLevel = tox  # type: ignore[assignment]
+        actor_inst = build_actor_system_instruction(temp_store.state)
+        director_inst = build_director_system_instruction(temp_store.state)
+        assert IMMUTABLE_POP_CULTURE_NARRATIVE_LAW in actor_inst
+        assert IMMUTABLE_POP_CULTURE_NARRATIVE_LAW in director_inst
+
+
+@pytest.mark.asyncio
+async def test_easter_egg_spotting_awards_gold_coin_once(tmp_path: Path) -> None:
+    temp_store = CampaignStore(base_dir=tmp_path / "campaigns")
+    local_hub = DungeonHub(temp_store)
+    mock_actor = RecordingMockActor()
+    local_hub.attach_actor(mock_actor)
+
+    player, _ = temp_store.upsert_player(real_name="Рома", character_name="Витя Мамонтов")
+    start_coins = player.goldCoins
+
+    # Spot Heisenberg blue crystals in the cabbage cart!
+    res1 = await local_hub.handle_spot_easter_egg(player.id, "Синие кристаллы Хайзенберга в капусте")
+    assert res1["matched"] is True
+    assert res1["alreadyFound"] is False
+    assert player.goldCoins == start_coins + 1
+    assert len(local_hub.state.currentScene.discoveredEasterEggs) == 1
+
+    # Duplicate claim of the exact same Easter egg does not farm extra Gold Coins
+    res2 = await local_hub.handle_spot_easter_egg(player.id, "Хайзенберг")
+    assert res2["matched"] is True
+    assert res2["alreadyFound"] is True
+    assert player.goldCoins == start_coins + 1
+
+
