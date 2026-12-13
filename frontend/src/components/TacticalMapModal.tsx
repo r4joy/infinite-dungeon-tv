@@ -64,12 +64,12 @@ export function TacticalMapModal({ sceneName, mapGrid, players, onClose }: Tacti
               >
                 <div className="flex flex-col items-center">
                   <div
-                    className={`flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border-2 shadow-xl ${
+                    className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-3 shadow-2xl ${
                       isEnemy
-                        ? 'border-red-400 bg-red-950/90 text-red-100'
+                        ? 'border-red-600 bg-red-950 text-red-100'
                         : ent.type === 'prop'
-                          ? 'border-amber-300/80 bg-amber-950/90 text-amber-100'
-                          : 'border-emerald-300 bg-stone-900'
+                          ? 'border-stone-800 bg-amber-950 text-amber-100'
+                          : 'border-stone-900 bg-stone-900'
                     }`}
                   >
                     {hero?.tokenUrl ? (
@@ -84,7 +84,7 @@ export function TacticalMapModal({ sceneName, mapGrid, players, onClose }: Tacti
                       </span>
                     )}
                   </div>
-                  <span className="mt-1 rounded-md bg-stone-950/90 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-amber-50 shadow">
+                  <span className="mt-1 rounded-md bg-stone-950/90 px-2 py-0.5 text-xs font-bold whitespace-nowrap text-amber-50 shadow">
                     {label}
                   </span>
                 </div>

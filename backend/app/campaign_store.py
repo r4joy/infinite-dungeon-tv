@@ -164,9 +164,8 @@ def build_default_campaign() -> GameState:
             enabled=True,
             mapImageUrl="/media/scene_customs_map.png",
             entities=[
-                MapEntity(id="npc_elfanael", type="enemy", name="Инспектор Эльфанаэл", hp=28, maxHp=28, x=51, y=52),
-                MapEntity(id="npc_guard_1", type="enemy", name="Сонный алебардщик", hp=18, maxHp=18, x=41, y=47),
-                MapEntity(id="prop_cart", type="prop", name="Телега с самогоном", x=27, y=81),
+                MapEntity(id="npc_elfanael", type="enemy", name="Инспектор Эльфанаэл", hp=28, maxHp=28, x=58, y=44),
+                MapEntity(id="npc_guard_1", type="enemy", name="Сонный громила", hp=18, maxHp=18, x=58, y=59),
             ],
         ),
         activeHandout=None,
@@ -288,8 +287,10 @@ class CampaignStore:
         )
         self.state.players.append(player)
 
-        # Place hero token on tactical map
-        offset_x = min(82, 24 + len(self.state.players) * 14)
+        # Place circular hero token on the VTT stone bridge corridor (left of the red toll barrier)
+        idx_pos = len(self.state.players) - 1
+        col = idx_pos % 2
+        row = idx_pos // 2
         self.state.currentScene.mapGrid.entities.append(
             MapEntity(
                 id=player.id,
@@ -297,8 +298,8 @@ class CampaignStore:
                 name=player.characterName,
                 hp=player.hp,
                 maxHp=player.maxHp,
-                x=offset_x,
-                y=74,
+                x=min(45, 31 + col * 9),
+                y=min(66, 42 + row * 14),
             )
         )
         self.save()

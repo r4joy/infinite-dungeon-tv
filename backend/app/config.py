@@ -47,6 +47,9 @@ class Settings:
     director_fast_model: str = field(
         default_factory=lambda: os.getenv("GEMINI_DIRECTOR_MODEL", "gemini-4-hydrogen")
     )
+    image_model: str = field(
+        default_factory=lambda: os.getenv("GEMINI_IMAGE_MODEL", "gemini-nano-banana-3")
+    )
     demo_mode: bool = field(
         default_factory=lambda: os.getenv("DEMO_MODE", "auto").lower() in ("1", "true", "yes")
     )

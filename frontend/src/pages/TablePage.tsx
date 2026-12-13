@@ -16,6 +16,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
+import { CharacterSheetModal } from '../components/CharacterSheetModal'
 import { D20Overlay } from '../components/D20Overlay'
 import { HostSettingsDrawer } from '../components/HostSettingsDrawer'
 import { TacticalMapModal } from '../components/TacticalMapModal'
@@ -51,6 +52,7 @@ export function TablePage() {
   const [qrCollapsed, setQrCollapsed] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [showHostSettings, setShowHostSettings] = useState(false)
+  const [inspectedHeroId, setInspectedHeroId] = useState<string | null>(null)
   const [liveSubtitle, setLiveSubtitle] = useState('')
   const [visibleDiceResult, setVisibleDiceResult] = useState<DiceRollResult | null>(null)
   const [coinToast, setCoinToast] = useState<CoinToast | null>(null)
@@ -441,9 +443,9 @@ export function TablePage() {
             initial={{ opacity: 0, scale: 0.85, rotate: -1.5 }}
             animate={{ opacity: 1, scale: 1, rotate: 0 }}
             exit={{ opacity: 0, scale: 0.9 }}
-            className="fixed inset-0 z-35 flex items-center justify-center bg-black/55 px-6 backdrop-blur-xs"
+            className="fixed inset-0 z-35 flex items-center justify-center bg-black/65 px-6 backdrop-blur-xs"
           >
-            <div className="parchment-card relative w-full max-w-lg rounded-2xl p-7">
+            <div className="parchment-card relative w-full max-w-xl rounded-2xl p-6">
               <button
                 id="btn-dismiss-handout"
                 onClick={dismissHandout}
@@ -454,10 +456,19 @@ export function TablePage() {
               <div className="flex items-center gap-2 text-xs font-extrabold tracking-widest text-amber-900 uppercase">
                 <ScrollText className="h-4 w-4" /> Вынесите карточку на стол!
               </div>
-              <h2 className="font-display mt-2 text-2xl font-bold text-stone-900">
+              <h2 className="font-display mt-1.5 text-2xl font-bold text-stone-900">
                 {activeHandout.title}
               </h2>
-              <p className="mt-4 text-sm leading-relaxed whitespace-pre-line font-medium text-stone-800">
+              {activeHandout.imageUrl && (
+                <div className="mt-3 overflow-hidden rounded-xl border border-stone-800/40 shadow-md">
+                  <img
+                    src={activeHandout.imageUrl}
+                    alt={activeHandout.title}
+                    className="max-h-64 w-full object-cover"
+                  />
+                </div>
+              )}
+              <p className="mt-3.5 text-sm leading-relaxed whitespace-pre-line font-medium text-stone-800">
                 {activeHandout.bodyText}
               </p>
             </div>
@@ -535,69 +546,73 @@ export function TablePage() {
                   key={hero.id}
                   id={`party-card-${hero.id}`}
                   layout
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setInspectedHeroId(hero.id)
+                  }}
                   animate={{
                     scale: isSpeaking ? 1.07 : 1,
                     y: isSpeaking ? -10 : 0,
                   }}
                   transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-                  className={`relative h-56 w-52 shrink-0 overflow-hidden rounded-2xl border bg-stone-900 shadow-2xl transition ${
+                  title="Нажмите, чтобы открыть полный лист героя ПЧК"
+                  className={`relative flex w-52 shrink-0 cursor-pointer flex-col overflow-hidden rounded-2xl border bg-stone-950 shadow-2xl transition hover:border-amber-300/60 ${
                     isSpeaking
                       ? 'border-amber-400 ring-2 ring-amber-400'
                       : 'border-amber-100/20'
                   } ${isAfk ? 'opacity-55 grayscale' : ''}`}
                 >
-                  {/* Full-bleed ПЧК Character Portrait */}
-                  <img
-                    src={hero.portraitUrl}
-                    alt={hero.characterName}
-                    className="h-full w-full object-cover object-center"
-                  />
+                  {/* Full Uncropped 1:1 ПЧК Character Portrait on Warm Burlap */}
+                  <div className="relative aspect-square w-full overflow-hidden bg-[#4a321f]">
+                    <img
+                      src={hero.portraitUrl}
+                      alt={hero.characterName}
+                      className="h-full w-full object-cover"
+                    />
 
-                  {/* Bottom dark gradient for crisp uppercase ПЧК broadcast typography */}
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-stone-950 via-stone-950/80 to-transparent" />
-
-                  {/* Top-Left Iconic ПЧК Riveted Iron AC Shield + Crimson HP Heart */}
-                  <div className="absolute top-2 left-2 flex flex-col items-center gap-1">
-                    <div
-                      title={`Класс брони: ${hero.ac}`}
-                      className="relative flex h-8 w-7 items-center justify-center"
-                    >
-                      <Shield className="h-8 w-7 fill-stone-700 text-stone-300 drop-shadow-md" />
-                      <span className="font-mono-num relative z-10 text-[11px] font-extrabold text-white">
-                        {hero.ac}
-                      </span>
+                    {/* Top-Left Iconic ПЧК Riveted Iron AC Shield + Crimson HP Heart */}
+                    <div className="absolute top-2 left-2 flex flex-col items-center gap-1">
+                      <div
+                        title={`Класс брони: ${hero.ac}`}
+                        className="relative flex h-8 w-7 items-center justify-center"
+                      >
+                        <Shield className="h-8 w-7 fill-stone-700 text-stone-300 drop-shadow-md" />
+                        <span className="font-mono-num relative z-10 text-[11px] font-extrabold text-white">
+                          {hero.ac}
+                        </span>
+                      </div>
+                      <div
+                        title={`Здоровье: ${hero.hp}/${hero.maxHp}`}
+                        className="relative flex h-7 w-7 items-center justify-center rounded-full bg-red-600/95 shadow-md ring-1 ring-red-300/50"
+                      >
+                        <span className="font-mono-num text-[11px] font-extrabold text-white">
+                          {hero.hp}
+                        </span>
+                      </div>
                     </div>
-                    <div
-                      title={`Здоровье: ${hero.hp}/${hero.maxHp}`}
-                      className="relative flex h-7 w-7 items-center justify-center rounded-full bg-red-600/95 shadow-md ring-1 ring-red-300/50"
-                    >
-                      <span className="font-mono-num text-[11px] font-extrabold text-white">
-                        {hero.hp}
+
+                    {/* Top-Right Gold Coins + Active Mic Badge */}
+                    <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5">
+                      <span className="font-mono-num inline-flex items-center gap-1 rounded-lg bg-stone-950/80 px-2 py-0.5 text-xs font-extrabold text-amber-300 shadow ring-1 ring-amber-300/30">
+                        <Coins className="h-3 w-3" /> {hero.goldCoins}
                       </span>
+                      {isSpeaking && (
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-stone-950 shadow-lg">
+                          <Mic className="h-3.5 w-3.5" />
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  {/* Top-Right Gold Coins + Active Mic Badge */}
-                  <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5">
-                    <span className="font-mono-num inline-flex items-center gap-1 rounded-lg bg-stone-950/80 px-2 py-0.5 text-xs font-extrabold text-amber-300 shadow ring-1 ring-amber-300/30">
-                      <Coins className="h-3 w-3" /> {hero.goldCoins}
-                    </span>
-                    {isSpeaking && (
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-stone-950 shadow-lg">
-                        <Mic className="h-3.5 w-3.5" />
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Bottom Broadcast Nameplate */}
-                  <div className="absolute inset-x-2 bottom-2 text-center">
+                  {/* Bottom Broadcast Nameplate (never obscures chest details!) */}
+                  <div className="border-t border-amber-200/10 bg-stone-950 px-2.5 py-2 text-center">
                     <p className="truncate text-[10px] font-semibold tracking-wide text-amber-200/85">
                       {isAfk ? 'отошел (AFK)' : hero.raceClass.toLowerCase()}
                     </p>
-                    <h3 className="font-display truncate text-base leading-tight font-bold tracking-wide text-white uppercase drop-shadow">
+                    <h3 className="font-display truncate text-base leading-tight font-bold tracking-wide text-white uppercase">
                       {hero.characterName}
                     </h3>
-                    <p className="truncate text-[10px] text-stone-300/80">
+                    <p className="truncate text-[10px] text-stone-400">
                       {isSpeaking ? '🎙️ В эфире' : `Игрок: ${hero.realName}`}
                     </p>
                   </div>
@@ -618,6 +633,17 @@ export function TablePage() {
             onClose={() => setShowMap(false)}
           />
         )}
+      </AnimatePresence>
+
+      {/* Iconic 2-Column ПЧК Character Intro Sheet Modal */}
+      <AnimatePresence>
+        {inspectedHeroId &&
+          state.players.some((p) => p.id === inspectedHeroId) && (
+            <CharacterSheetModal
+              hero={state.players.find((p) => p.id === inspectedHeroId)!}
+              onClose={() => setInspectedHeroId(null)}
+            />
+          )}
       </AnimatePresence>
 
       {/* Host Settings Drawer */}
