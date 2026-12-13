@@ -11,6 +11,7 @@ from PIL import Image
 from .config import settings
 
 PCKVisualKind = Literal["portrait", "scene", "handout_sepia", "vtt_map", "token"]
+DirectorLens = Literal["guy_ritchie", "tarantino", "wes_anderson"]
 
 PORTRAIT_STYLE_PROMPT = (
     "STRICTLY match the exact grotesque 2D cartoon character card style of 'Podzemelya Chiken Karri' "
@@ -20,13 +21,39 @@ PORTRAIT_STYLE_PROMPT = (
     "ZERO photorealism, ZERO fine scratchy crosshatching, ZERO text, ZERO UI numbers."
 )
 
-SCENE_STYLE_PROMPT = (
-    "STRICTLY match the 2D indie animation frame style of 'Podzemelya Chiken Karri': cinematic 2.35:1 "
-    "widescreen medium shot with thin black letterbox bars top and bottom, broad simple 2D cartoon shapes, "
-    "minimal clean dark pencil-ink outlines, smooth soft airbrushed color gradients, dramatic warm amber-orange "
-    "fire/lantern glow against deep smoky wine-brown and dusk shadows, softly blurred foreground framing element, "
-    "ZERO intricate filigree, ZERO woodgrain crosshatching, ZERO text."
+SCENE_BASE_ART_STYLE = (
+    "STRICTLY match the 2D hand-drawn indie animation art style of 'Podzemelya Chiken Karri': "
+    "anamorphic 2.35:1 widescreen cinema frame with thin black letterbox bars top and bottom, "
+    "clean dark pencil-ink outlines, smooth soft airbrushed color gradients, expressive grotesque "
+    "2D cartoon faces, ZERO intricate medieval filigree, ZERO scratchy crosshatching, ZERO text."
 )
+
+DIRECTOR_LENS_PROMPTS: dict[DirectorLens, str] = {
+    "guy_ritchie": (
+        "CINEMATOGRAPHY & DIRECTING BY GUY RITCHIE (Snatch / Lock, Stock & Two Smoking Barrels): "
+        "Extreme 18mm ultra-wide-angle lens placed right down on the tabletop/crate surface or tilted "
+        "at a dynamic 18-degree Dutch angle! Aggressive extreme foreground foreshortening — hands, "
+        "tumbling dice, stamps, mugs, or weapons thrust right toward the camera lens; cropped intense "
+        "grotesque onlooker faces squeezed onto the far left and right edges of the 2.35:1 frame; "
+        "kinetic crime-caper energy and warm smoky backlit halo behind the central schemer."
+    ),
+    "tarantino": (
+        "CINEMATOGRAPHY & DIRECTING BY QUENTIN TARANTINO (Pulp Fiction / Inglourious Basterds / Hateful Eight): "
+        "Choose a signature Tarantino camera setup — EITHER an iconic low-angle 'Trunk / Barrel POV' looking "
+        "steeply UP from inside an open container/floor at menacing backlit figures pointing a weapon straight "
+        "down into the camera lens, OR an extreme 2.35:1 split-diopter Mexican Standoff with a razor-sharp "
+        "sweaty profile on one side, an absurd oversized foreground detail (a boot, weapon barrel, or hand) "
+        "thrust near the lens, and high-tension crimson-amber dramatic lighting."
+    ),
+    "wes_anderson": (
+        "CINEMATOGRAPHY & DIRECTING BY WES ANDERSON (The Grand Budapest Hotel / Fantastic Mr. Fox): "
+        "Strict 90-degree planimetric frontal flat composition with obsessive dead-center bilateral symmetry! "
+        "Characters stand or sit facing deadpan straight into the camera lens with stone-faced bureaucratic "
+        "seriousness inside a theatrical diorama cross-section; props (stamps, teacups, cabbages, halberds) "
+        "arranged in deadpan geometric order; muted pastel-ochre, faded sage-teal, and burgundy color harmony "
+        "translated into 'Podzemelya Chiken Karri' 2D cartoon ink-and-airbrush rendering."
+    ),
+}
 
 SEPIA_HANDOUT_STYLE_PROMPT = (
     "STRICTLY match the monochrome warm sepia stipple-and-charcoal grain cartoon illustration style of "
@@ -45,8 +72,7 @@ VTT_MAP_STYLE_PROMPT = (
 class NanoBanana3Service:
     """
     Unified image generation pipeline locked 100% onto `gemini-nano-banana-3`
-    for portraits (from selfies or presets), tokens, widescreen scenes, speculative forks,
-    sepia handouts, and VTT battlemaps, conditioned on local ПЧК style-reference packs.
+    with Guy Ritchie, Quentin Tarantino, and Wes Anderson directorial camera lenses.
     """
 
     MODEL_ID = "gemini-nano-banana-3"
@@ -55,16 +81,40 @@ class NanoBanana3Service:
         self._api_key = (api_key or settings.gemini_api_key).strip()
         self._ref_pack_dir = settings.data_dir / "style_references" / "user_pck_pack"
 
-    def _load_style_refs(self, kind: PCKVisualKind) -> list[Image.Image]:
-        mapping: dict[PCKVisualKind, list[str]] = {
-            "portrait": ["ref_burlap_yulian.png", "ref_burlap_kvirk.png", "ref_burlap_yarus.png"],
-            "token": ["ref_burlap_yulian.png", "ref_burlap_yarus.png"],
-            "scene": ["ref_scene_hell_metro.png", "ref_scene_cage_cauldrons.png"],
-            "handout_sepia": ["ref_sepia_family.png", "ref_sepia_diploma.png", "ref_sepia_punch.png"],
-            "vtt_map": ["ref_vtt_map_clean.png"],
-        }
+    def _load_style_refs(
+        self, kind: PCKVisualKind, director_lens: DirectorLens = "guy_ritchie"
+    ) -> list[Image.Image]:
+        if kind == "scene":
+            lens_refs: dict[DirectorLens, list[str]] = {
+                "guy_ritchie": [
+                    "ref_cine_ritchie_dice.png",
+                    "ref_cine_ritchie_lowdoor.png",
+                    "ref_scene_hell_metro.png",
+                ],
+                "tarantino": [
+                    "ref_cine_tarantino_shotgun.png",
+                    "ref_cine_tarantino_standoff.png",
+                    "ref_cine_tarantino_foot.png",
+                ],
+                "wes_anderson": [
+                    "ref_scene_hell_metro.png",
+                    "ref_scene_cage_cauldrons.png",
+                    "ref_cine_ritchie_dice.png",
+                ],
+            }
+            filenames = lens_refs[director_lens]
+        else:
+            mapping: dict[PCKVisualKind, list[str]] = {
+                "portrait": ["ref_burlap_yulian.png", "ref_burlap_kvirk.png", "ref_burlap_yarus.png"],
+                "token": ["ref_burlap_yulian.png", "ref_burlap_yarus.png"],
+                "scene": ["ref_cine_ritchie_dice.png", "ref_cine_tarantino_shotgun.png"],
+                "handout_sepia": ["ref_sepia_family.png", "ref_sepia_diploma.png", "ref_sepia_punch.png"],
+                "vtt_map": ["ref_vtt_map_clean.png"],
+            }
+            filenames = mapping.get(kind, [])
+
         refs: list[Image.Image] = []
-        for fname in mapping.get(kind, []):
+        for fname in filenames:
             p = self._ref_pack_dir / fname
             if p.exists():
                 refs.append(Image.open(p).convert("RGB"))
@@ -75,19 +125,22 @@ class NanoBanana3Service:
         kind: PCKVisualKind,
         subject_prompt: str,
         output_path: Path,
+        director_lens: DirectorLens = "guy_ritchie",
         selfie_image: Image.Image | None = None,
         aspect_ratio: str = "1:1",
     ) -> Path:
         client = genai.Client(api_key=self._api_key)
-        style_prefix = {
-            "portrait": PORTRAIT_STYLE_PROMPT,
-            "token": PORTRAIT_STYLE_PROMPT,
-            "scene": SCENE_STYLE_PROMPT,
-            "handout_sepia": SEPIA_HANDOUT_STYLE_PROMPT,
-            "vtt_map": VTT_MAP_STYLE_PROMPT,
-        }[kind]
+        if kind == "scene":
+            style_prefix = f"{SCENE_BASE_ART_STYLE} {DIRECTOR_LENS_PROMPTS[director_lens]}"
+        else:
+            style_prefix = {
+                "portrait": PORTRAIT_STYLE_PROMPT,
+                "token": PORTRAIT_STYLE_PROMPT,
+                "handout_sepia": SEPIA_HANDOUT_STYLE_PROMPT,
+                "vtt_map": VTT_MAP_STYLE_PROMPT,
+            }[kind]
 
-        contents: list = [*self._load_style_refs(kind)]
+        contents: list = [*self._load_style_refs(kind, director_lens=director_lens)]
         if selfie_image is not None:
             contents.append(selfie_image)
             full_prompt = (

@@ -110,6 +110,26 @@ def build_actor_tools() -> list[types.Tool]:
                 "required": ["jobId"],
             },
         ),
+        types.FunctionDeclaration(
+            name="set_director_camera",
+            description=(
+                "Сменить операторский ракурс сцены: 'guy_ritchie' (дерзкий торг, аферы, броски d20 — 18mm от стола), "
+                "'tarantino' (угроза оружием, саспенс, крит-провал, бой — взгляд снизу под прицел), "
+                "или 'wes_anderson' (иногда: душная бюрократия, неловкая пауза — идеальная фронтальная симметрия)."
+            ),
+            behavior=types.Behavior.NON_BLOCKING,
+            parameters_json_schema={
+                "type": "object",
+                "properties": {
+                    "lens": {
+                        "type": "string",
+                        "enum": ["guy_ritchie", "tarantino", "wes_anderson"],
+                    },
+                    "reason": {"type": "string"},
+                },
+                "required": ["lens"],
+            },
+        ),
     ]
     return [types.Tool(function_declarations=declarations)]
 
@@ -441,6 +461,11 @@ class GeminiLiveActor:
                 elif fc.name == "trigger_cutscene":
                     result = await self.hub.actor_tool_trigger_cutscene(
                         job_id=str(args.get("jobId", ""))
+                    )
+                elif fc.name == "set_director_camera":
+                    result = await self.hub.actor_tool_set_director_camera(
+                        lens=str(args.get("lens", "guy_ritchie")),
+                        reason=str(args.get("reason", "")),
                     )
                 else:
                     result = {"status": "unknown_tool"}

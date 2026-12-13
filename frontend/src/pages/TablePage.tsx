@@ -250,14 +250,20 @@ export function TablePage() {
       }}
       className="relative h-screen w-screen overflow-hidden bg-stone-950 select-none"
     >
-      {/* 100% Fullscreen Scene Stage with Ken Burns Motion */}
-      <div className="absolute inset-0 overflow-hidden">
-        <img
-          key={state.currentScene.backgroundImageUrl}
-          src={state.currentScene.backgroundImageUrl}
-          alt={state.currentScene.name}
-          className="ken-burns-stage h-full w-full object-cover"
-        />
+      {/* 100% Fullscreen Scene Stage with Smooth Cinematic Camera Cut Crossfade */}
+      <div className="absolute inset-0 overflow-hidden bg-stone-950">
+        <AnimatePresence mode="sync">
+          <motion.img
+            key={state.currentScene.backgroundImageUrl}
+            src={state.currentScene.backgroundImageUrl}
+            alt={state.currentScene.name}
+            initial={{ opacity: 0, scale: 1.035 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.45, ease: 'easeOut' }}
+            className="ken-burns-stage absolute inset-0 h-full w-full object-cover"
+          />
+        </AnimatePresence>
         {/* Cinematic Top & Bottom Vignettes for HUD legibility */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-stone-950/80 via-transparent to-stone-950/92" />
       </div>
@@ -265,7 +271,7 @@ export function TablePage() {
       {/* Top HUD Bar */}
       <header className="relative z-20 flex items-start justify-between gap-6 px-7 pt-5">
         {/* Top-Left: Campaign & Scene Title */}
-        <div className="max-w-xl">
+        <div className="max-w-2xl">
           <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold tracking-wider text-amber-300/90 uppercase">
             <span>Эпизод {state.episodeNumber}</span>
             <span className="text-stone-500">•</span>
@@ -282,7 +288,7 @@ export function TablePage() {
             {state.currentScene.description}
           </p>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2.5">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {!audioUnlocked ? (
               <button
                 id="btn-unlock-audio"
@@ -310,6 +316,44 @@ export function TablePage() {
             >
               <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Слово Мастеру
             </button>
+
+            {/* Director Camera Lens Switcher (Guy Ritchie / Tarantino / Wes Anderson) */}
+            {state.currentScene.cameraShots && state.currentScene.cameraShots.length > 1 && (
+              <div
+                id="director-camera-switcher"
+                className="inline-flex items-center gap-1 rounded-xl bg-stone-950/85 p-1 ring-1 ring-amber-200/20"
+              >
+                {(
+                  [
+                    ['guy_ritchie', 'Камера: Гай Ричи'],
+                    ['tarantino', 'Тарантино'],
+                    ['wes_anderson', 'Уэс Андерсон'],
+                  ] as const
+                ).map(([lensKey, shortLabel]) => {
+                  const isActive = (state.currentScene.activeLens || 'guy_ritchie') === lensKey
+                  return (
+                    <button
+                      key={lensKey}
+                      id={`btn-lens-${lensKey}`}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        wsRef.current?.send(
+                          JSON.stringify({ type: 'set_director_lens', lens: lensKey })
+                        )
+                      }}
+                      className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition ${
+                        isActive
+                          ? 'bg-amber-500 text-stone-950 shadow'
+                          : 'text-stone-300 hover:bg-stone-800 hover:text-amber-200'
+                      }`}
+                    >
+                      {shortLabel}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
           </div>
         </div>
 

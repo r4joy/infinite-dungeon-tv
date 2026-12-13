@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 MoodType = Literal["tavern", "suspense", "battle", "comedy", "boss", "sad", "finale"]
+DirectorLens = Literal["guy_ritchie", "tarantino", "wes_anderson"]
 StatKey = Literal["str", "dex", "con", "int", "wis", "cha"]
 AdvantageMode = Literal["normal", "advantage", "disadvantage"]
 ToxicityLevel = Literal["soft", "standard", "trash"]
@@ -49,11 +50,20 @@ class HandoutCard(BaseModel):
     createdAt: float = Field(default_factory=time.time)
 
 
+class SceneCameraShot(BaseModel):
+    id: str
+    lens: DirectorLens
+    label: str
+    imageUrl: str
+
+
 class SceneState(BaseModel):
     id: str
     name: str
     description: str
     backgroundImageUrl: str
+    activeLens: DirectorLens = "guy_ritchie"
+    cameraShots: list[SceneCameraShot] = Field(default_factory=list)
     mapGrid: MapGrid = Field(default_factory=MapGrid)
     activeHandout: HandoutCard | None = None
 

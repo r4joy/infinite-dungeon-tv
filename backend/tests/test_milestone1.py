@@ -211,3 +211,27 @@ def test_fastapi_endpoints_and_websockets_e2e() -> None:
                     assert pkt["result"]["characterName"] == "Витя Мамонтов"
                     break
             assert seen_roll is True
+
+
+@pytest.mark.asyncio
+async def test_director_camera_lenses_switch_scene_shots(tmp_path: Path) -> None:
+    from app.nano_banana import DIRECTOR_LENS_PROMPTS, NanoBanana3Service
+
+    temp_store = CampaignStore(base_dir=tmp_path / "campaigns")
+    local_hub = DungeonHub(temp_store)
+
+    assert local_hub.state.currentScene.activeLens == "guy_ritchie"
+    assert "ritchie" in local_hub.state.currentScene.backgroundImageUrl
+
+    await local_hub.actor_tool_set_director_camera("tarantino", reason="Прицел арбалета!")
+    assert local_hub.state.currentScene.activeLens == "tarantino"
+    assert "tarantino" in local_hub.state.currentScene.backgroundImageUrl
+
+    await local_hub.actor_tool_set_director_camera("wes_anderson", reason="Бюрократия КПП")
+    assert local_hub.state.currentScene.activeLens == "wes_anderson"
+    assert "anderson" in local_hub.state.currentScene.backgroundImageUrl
+
+    svc = NanoBanana3Service(api_key="test")
+    assert svc.MODEL_ID == "gemini-nano-banana-3"
+    assert set(DIRECTOR_LENS_PROMPTS.keys()) == {"guy_ritchie", "tarantino", "wes_anderson"}
+

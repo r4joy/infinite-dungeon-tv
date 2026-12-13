@@ -525,10 +525,39 @@ class DungeonHub:
         valid_moods = ("tavern", "suspense", "battle", "comedy", "boss", "sad", "finale")
         chosen: MoodType = mood.lower().strip() if mood.lower().strip() in valid_moods else "tavern"  # type: ignore[assignment]
         self.state.mood = chosen
+        # Auto-pair high-danger combat/suspense mood with Tarantino Trunk-POV shot if available
+        if chosen in ("battle", "boss"):
+            await self.actor_tool_set_director_camera("tarantino", broadcast=False)
         self.store.save()
         await self.broadcast_all({"type": "mood_changed", "mood": chosen})
         await self.broadcast_state()
         return {"status": "mood_set", "mood": chosen}
+
+    async def actor_tool_set_director_camera(
+        self, lens: str, reason: str = "", broadcast: bool = True
+    ) -> dict[str, Any]:
+        norm = lens.lower().strip()
+        if norm not in ("guy_ritchie", "tarantino", "wes_anderson"):
+            norm = "guy_ritchie"
+        self.state.currentScene.activeLens = norm  # type: ignore[assignment]
+        matched = next(
+            (s for s in self.state.currentScene.cameraShots if s.lens == norm),
+            None,
+        )
+        if matched:
+            self.state.currentScene.backgroundImageUrl = matched.imageUrl
+        self.store.save()
+        if broadcast:
+            await self.broadcast_all(
+                {
+                    "type": "camera_lens_changed",
+                    "lens": norm,
+                    "backgroundImageUrl": self.state.currentScene.backgroundImageUrl,
+                    "reason": reason,
+                }
+            )
+            await self.broadcast_state()
+        return {"status": "camera_set", "lens": norm}
 
     async def actor_tool_show_handout(self, handout_id: str) -> dict[str, Any]:
         card = next((h for h in self.state.handoutHistory if h.id == handout_id), None)
@@ -536,6 +565,7 @@ class DungeonHub:
             card = self.state.handoutHistory[-1]
         if not card:
             return {"status": "not_found"}
+        await self.actor_tool_set_director_camera("wes_anderson", broadcast=False)
         self.state.currentScene.activeHandout = card
         self.store.save()
         await self.broadcast_all({"type": "handout_shown", "handout": card.model_dump()})

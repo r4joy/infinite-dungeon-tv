@@ -14,6 +14,7 @@ from .models import (
     MapEntity,
     MapGrid,
     PlayerCharacter,
+    SceneCameraShot,
     SceneState,
 )
 
@@ -157,9 +158,30 @@ def build_default_campaign() -> GameState:
         description=(
             "Туманный вечер у деревянного речного пирса. Перед шлагбаумом дымится угнанная вами телега "
             "с бочкой баронского самогона под прелой капустой, а навстречу с брезгливым лицом выходит "
-            "старший инспектор Эльфанаэл с двумя сонными алебардщиками."
+            "старший инспектор Эльфанаэл с сонным громилой-стражником."
         ),
-        backgroundImageUrl="/media/scene_customs_bg.png",
+        backgroundImageUrl="/media/scene_customs_ritchie.png",
+        activeLens="guy_ritchie",
+        cameraShots=[
+            SceneCameraShot(
+                id="shot_ritchie",
+                lens="guy_ritchie",
+                label="Гай Ричи (18mm от стола)",
+                imageUrl="/media/scene_customs_ritchie.png",
+            ),
+            SceneCameraShot(
+                id="shot_tarantino",
+                lens="tarantino",
+                label="Тарантино (Из телеги под прицел)",
+                imageUrl="/media/scene_customs_tarantino.png",
+            ),
+            SceneCameraShot(
+                id="shot_anderson",
+                lens="wes_anderson",
+                label="Уэс Андерсон (Симметрия КПП)",
+                imageUrl="/media/scene_customs_anderson.png",
+            ),
+        ],
         mapGrid=MapGrid(
             enabled=True,
             mapImageUrl="/media/scene_customs_map.png",

@@ -1,4 +1,5 @@
 export type MoodType = 'tavern' | 'suspense' | 'battle' | 'comedy' | 'boss' | 'sad' | 'finale'
+export type DirectorLens = 'guy_ritchie' | 'tarantino' | 'wes_anderson'
 export type StatKey = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'
 export type AdvantageMode = 'normal' | 'advantage' | 'disadvantage'
 export type ToxicityLevel = 'soft' | 'standard' | 'trash'
@@ -29,11 +30,20 @@ export interface HandoutCard {
   createdAt: number
 }
 
+export interface SceneCameraShot {
+  id: string
+  lens: DirectorLens
+  label: string
+  imageUrl: string
+}
+
 export interface SceneState {
   id: string
   name: string
   description: string
   backgroundImageUrl: string
+  activeLens?: DirectorLens
+  cameraShots?: SceneCameraShot[]
   mapGrid: MapGrid
   activeHandout?: HandoutCard | null
 }

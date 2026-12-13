@@ -196,6 +196,11 @@ async def ws_table_endpoint(ws: WebSocket) -> None:
                 hub.state.currentScene.activeHandout = None
                 store.save()
                 await hub.broadcast_state()
+            elif mtype == "set_director_lens":
+                await hub.actor_tool_set_director_camera(
+                    lens=str(msg.get("lens", "guy_ritchie")),
+                    reason="Ручное переключение камеры хостом",
+                )
             elif mtype == "trigger_intro":
                 await actor.inject_turn_text(
                     "[DIRECTOR_CUE: EPISODE_INTRO] Сделай короткое, сочное и смешное вступление эпизода "
