@@ -528,7 +528,6 @@ export function TablePage() {
           ) : (
             state.players.map((hero) => {
               const isSpeaking = state.floor.activeSpeakerId === hero.id
-              const hpPct = Math.max(0, Math.min(100, Math.round((hero.hp / hero.maxHp) * 100)))
               const isAfk = hero.status === 'afk'
 
               return (
@@ -537,63 +536,70 @@ export function TablePage() {
                   id={`party-card-${hero.id}`}
                   layout
                   animate={{
-                    scale: isSpeaking ? 1.06 : 1,
-                    y: isSpeaking ? -8 : 0,
+                    scale: isSpeaking ? 1.07 : 1,
+                    y: isSpeaking ? -10 : 0,
                   }}
                   transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-                  className={`tavern-panel relative flex w-80 shrink-0 items-center gap-3.5 rounded-2xl p-3.5 transition ${
-                    isSpeaking ? 'ring-2 ring-amber-400' : ''
+                  className={`relative h-56 w-52 shrink-0 overflow-hidden rounded-2xl border bg-stone-900 shadow-2xl transition ${
+                    isSpeaking
+                      ? 'border-amber-400 ring-2 ring-amber-400'
+                      : 'border-amber-100/20'
                   } ${isAfk ? 'opacity-55 grayscale' : ''}`}
                 >
-                  <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-amber-200/30 bg-stone-900">
-                    <img
-                      src={hero.portraitUrl}
-                      alt={hero.characterName}
-                      className="h-full w-full object-cover"
-                    />
+                  {/* Full-bleed ПЧК Character Portrait */}
+                  <img
+                    src={hero.portraitUrl}
+                    alt={hero.characterName}
+                    className="h-full w-full object-cover object-center"
+                  />
+
+                  {/* Bottom dark gradient for crisp uppercase ПЧК broadcast typography */}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-stone-950 via-stone-950/80 to-transparent" />
+
+                  {/* Top-Left Iconic ПЧК Riveted Iron AC Shield + Crimson HP Heart */}
+                  <div className="absolute top-2 left-2 flex flex-col items-center gap-1">
+                    <div
+                      title={`Класс брони: ${hero.ac}`}
+                      className="relative flex h-8 w-7 items-center justify-center"
+                    >
+                      <Shield className="h-8 w-7 fill-stone-700 text-stone-300 drop-shadow-md" />
+                      <span className="font-mono-num relative z-10 text-[11px] font-extrabold text-white">
+                        {hero.ac}
+                      </span>
+                    </div>
+                    <div
+                      title={`Здоровье: ${hero.hp}/${hero.maxHp}`}
+                      className="relative flex h-7 w-7 items-center justify-center rounded-full bg-red-600/95 shadow-md ring-1 ring-red-300/50"
+                    >
+                      <span className="font-mono-num text-[11px] font-extrabold text-white">
+                        {hero.hp}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Top-Right Gold Coins + Active Mic Badge */}
+                  <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5">
+                    <span className="font-mono-num inline-flex items-center gap-1 rounded-lg bg-stone-950/80 px-2 py-0.5 text-xs font-extrabold text-amber-300 shadow ring-1 ring-amber-300/30">
+                      <Coins className="h-3 w-3" /> {hero.goldCoins}
+                    </span>
                     {isSpeaking && (
-                      <span className="absolute right-1 bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-stone-950 shadow">
-                        <Mic className="h-3 w-3" />
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-stone-950 shadow-lg">
+                        <Mic className="h-3.5 w-3.5" />
                       </span>
                     )}
                   </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <h3 className="font-display truncate text-base font-bold text-amber-50">
-                        {hero.characterName}
-                      </h3>
-                      <span className="font-mono-num inline-flex items-center gap-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-xs font-bold text-amber-300">
-                        <Coins className="h-3 w-3" /> {hero.goldCoins}
-                      </span>
-                    </div>
-
-                    <p className="truncate text-[11px] text-stone-400">
-                      {hero.realName} • {isAfk ? 'Отошел (AFK)' : hero.raceClass}
+                  {/* Bottom Broadcast Nameplate */}
+                  <div className="absolute inset-x-2 bottom-2 text-center">
+                    <p className="truncate text-[10px] font-semibold tracking-wide text-amber-200/85">
+                      {isAfk ? 'отошел (AFK)' : hero.raceClass.toLowerCase()}
                     </p>
-
-                    {/* HP Bar + AC */}
-                    <div className="mt-2 flex items-center gap-2">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-stone-800">
-                        <div
-                          style={{ width: `${hpPct}%` }}
-                          className="h-full rounded-full bg-red-500 transition-all"
-                        />
-                      </div>
-                      <span className="font-mono-num text-[11px] font-bold text-stone-200">
-                        {hero.hp}/{hero.maxHp}
-                      </span>
-                      <span className="font-mono-num inline-flex items-center gap-0.5 text-[11px] text-stone-300">
-                        <Shield className="h-3 w-3 text-amber-300/80" />
-                        {hero.ac}
-                      </span>
-                    </div>
-
-                    {isSpeaking && (
-                      <p className="mt-1 text-[11px] font-extrabold text-amber-300">
-                        В эфире — говорит Мастеру
-                      </p>
-                    )}
+                    <h3 className="font-display truncate text-base leading-tight font-bold tracking-wide text-white uppercase drop-shadow">
+                      {hero.characterName}
+                    </h3>
+                    <p className="truncate text-[10px] text-stone-300/80">
+                      {isSpeaking ? '🎙️ В эфире' : `Игрок: ${hero.realName}`}
+                    </p>
                   </div>
                 </motion.article>
               )

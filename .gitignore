@@ -13,4 +13,5 @@ frontend/dist/
 .env.local
 data/certs/
 data/campaigns/
+data/style_references/
 !data/media/*.png

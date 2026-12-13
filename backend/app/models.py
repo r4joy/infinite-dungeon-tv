@@ -205,9 +205,12 @@ class GameState(BaseModel):
     campaignId: str = "camp_001"
     title: str = "Пропавший самогон барона"
     artStyleAnchor: str = (
-        "Expressive 2D adult animated comic illustration, bold ink outlines, "
-        "vibrant cel shading, slightly grotesque caricatured fantasy, rich warm lighting, "
-        "style of Eastern European comedy fantasy tabletop show"
+        "Authentic 2D hand-drawn digital illustration in the exact style of 'Podzemelya Chiken Karri' "
+        "(artists Katya Gandrabura & Vsevolod Fedorov): clean variable-weight black ink outlines with "
+        "fine pen hatching on facial cheekbones, noses, wrinkles and cloth folds; flat-to-soft matte "
+        "painterly shading with muted desaturated palette (sage-teal, dusty ochre, olive, slate grey, "
+        "NO glossy orange HDR glow); cinematic depth-of-field blur on distant backgrounds; deadpan "
+        "satirical facial expressions blending high fantasy with absurd post-Soviet mundane details"
     )
     episodeNumber: int = 1
     phase: Literal["lobby", "intro", "playing", "cutscene", "finale"] = "playing"

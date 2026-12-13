@@ -164,9 +164,9 @@ def build_default_campaign() -> GameState:
             enabled=True,
             mapImageUrl="/media/scene_customs_map.png",
             entities=[
-                MapEntity(id="npc_elfanael", type="enemy", name="Инспектор Эльфанаэл", hp=28, maxHp=28, x=64, y=32),
-                MapEntity(id="npc_guard_1", type="enemy", name="Сонный алебардщик", hp=18, maxHp=18, x=48, y=28),
-                MapEntity(id="prop_cart", type="prop", name="Телега с самогоном", x=38, y=72),
+                MapEntity(id="npc_elfanael", type="enemy", name="Инспектор Эльфанаэл", hp=28, maxHp=28, x=51, y=52),
+                MapEntity(id="npc_guard_1", type="enemy", name="Сонный алебардщик", hp=18, maxHp=18, x=41, y=47),
+                MapEntity(id="prop_cart", type="prop", name="Телега с самогоном", x=27, y=81),
             ],
         ),
         activeHandout=None,
