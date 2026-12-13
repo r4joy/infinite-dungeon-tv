@@ -105,7 +105,7 @@ export function HostSettingsDrawer({
 
             <div className="mt-3 border-t border-stone-800 pt-3">
               <p className="mb-1.5 text-[11px] font-bold text-stone-400">
-                Базовый тембр Мастера (gemini-4-live)
+                Базовый тембр Мастера (Live Affective Audio)
               </p>
               <div className="grid grid-cols-2 gap-1.5">
                 {(

@@ -222,7 +222,7 @@ class TableAudioEngine {
 
   private activeShowcaseAudio: HTMLAudioElement | null = null
 
-  async playShowcaseClip(url: string, duckMusic = false): Promise<void> {
+  async playShowcaseClip(url: string, _duckMusic = false): Promise<void> {
     this.stopShowcaseClip()
     if ('speechSynthesis' in window) {
       try {
@@ -231,10 +231,12 @@ class TableAudioEngine {
         // ignore
       }
     }
-    this.duckRatio = duckMusic ? 0.38 : 0.72
+    // Studio showcase MP3s already include mastered tavern lute & torch ambience + wooden tabletop foley
+    this.duckRatio = 0.04
     this.applyMusicGain()
 
-    const audio = new Audio(url)
+    const cacheBustUrl = url.includes('?') ? url : `${url}?v=studio2`
+    const audio = new Audio(cacheBustUrl)
     audio.volume = Math.min(1, Math.max(0.05, this.voiceVolume))
     this.activeShowcaseAudio = audio
 
@@ -272,6 +274,10 @@ class TableAudioEngine {
     }
   }
 
+  isShowcaseClipPlaying(): boolean {
+    return Boolean(this.activeShowcaseAudio && !this.activeShowcaseAudio.paused)
+  }
+
   restoreDucking(): void {
     this.duckRatio = 1.0
     this.applyMusicGain()
@@ -287,44 +293,64 @@ class TableAudioEngine {
   }
 
   playCoinSfx(): void {
-    if (!this.ctx || this.ctx.state !== 'running') return
+    if (!this.ctx || this.ctx.state !== 'running' || this.isShowcaseClipPlaying()) return
     const now = this.ctx.currentTime
-    ;[1318.5, 1760.0, 2637.0].forEach((freq, i) => {
+    // Warm oak impact + metallic gold coin harmonic shimmer
+    ;[1480.0, 2215.0, 3390.0].forEach((freq, i) => {
       if (!this.ctx) return
       const osc = this.ctx.createOscillator()
       const gain = this.ctx.createGain()
       osc.type = 'sine'
-      osc.frequency.setValueAtTime(freq, now + i * 0.055)
-      gain.gain.setValueAtTime(0.18, now + i * 0.055)
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.45)
+      osc.frequency.setValueAtTime(freq, now + 0.02)
+      gain.gain.setValueAtTime(0.11 / (i + 1), now + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.58)
       osc.connect(gain)
       gain.connect(this.ctx.destination)
-      osc.start(now + i * 0.055)
-      osc.stop(now + i * 0.055 + 0.48)
+      osc.start(now + 0.02)
+      osc.stop(now + 0.6)
     })
   }
 
   playDiceSfx(isCrit20: boolean, isCrit1: boolean): void {
-    if (!this.ctx || this.ctx.state !== 'running') return
+    if (!this.ctx || this.ctx.state !== 'running' || this.isShowcaseClipPlaying()) return
     const now = this.ctx.currentTime
-    const notes = isCrit20
-      ? [523.25, 659.25, 783.99, 1046.5]
+    // Wooden tabletop taps followed by warm acoustic lute/cello chord (no 8-bit sawtooth buzzers)
+    ;[0.0, 0.09, 0.16, 0.21].forEach((t, idx) => {
+      if (!this.ctx) return
+      const thud = this.ctx.createOscillator()
+      const g = this.ctx.createGain()
+      thud.type = 'sine'
+      thud.frequency.setValueAtTime(260 + idx * 24, now + t)
+      thud.frequency.exponentialRampToValueAtTime(95, now + t + 0.04)
+      g.gain.setValueAtTime(0.14 * (1 - idx * 0.18), now + t)
+      g.gain.exponentialRampToValueAtTime(0.001, now + t + 0.045)
+      thud.connect(g)
+      g.connect(this.ctx.destination)
+      thud.start(now + t)
+      thud.stop(now + t + 0.05)
+    })
+    const chord = isCrit20
+      ? [146.83, 220.0, 293.66, 369.99]
       : isCrit1
-        ? [311.13, 293.66, 277.18, 233.08]
-        : [392.0, 493.88, 587.33]
+        ? [110.0, 130.81, 155.56]
+        : [146.83, 220.0]
 
-    notes.forEach((freq, i) => {
+    chord.forEach((freq) => {
       if (!this.ctx) return
       const osc = this.ctx.createOscillator()
+      const filter = this.ctx.createBiquadFilter()
       const gain = this.ctx.createGain()
-      osc.type = isCrit1 ? 'sawtooth' : 'triangle'
-      osc.frequency.setValueAtTime(freq, now + i * 0.08)
-      gain.gain.setValueAtTime(0.14, now + i * 0.08)
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.34)
-      osc.connect(gain)
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, now + 0.24)
+      filter.type = 'lowpass'
+      filter.frequency.setValueAtTime(680, now + 0.24)
+      gain.gain.setValueAtTime(0.12 / chord.length, now + 0.24)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85)
+      osc.connect(filter)
+      filter.connect(gain)
       gain.connect(this.ctx.destination)
-      osc.start(now + i * 0.08)
-      osc.stop(now + i * 0.08 + 0.36)
+      osc.start(now + 0.24)
+      osc.stop(now + 0.88)
     })
   }
 }

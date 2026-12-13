@@ -338,7 +338,9 @@ class GeminiLiveActor:
         while not self._stop_event.is_set() and not self._reconnect_event.is_set():
             await asyncio.sleep(0.5)
 
-    def _build_live_config(self, use_affective: bool) -> types.LiveConnectConfig:
+    def _build_live_config(
+        self, use_affective: bool, include_thinking: bool = True, include_lang: bool = True
+    ) -> types.LiveConnectConfig:
         hs = self.hub.state.hostSettings
         resumption_cfg = (
             types.SessionResumptionConfig(handle=self._resumption_handle)
@@ -349,9 +351,13 @@ class GeminiLiveActor:
             response_modalities=[types.Modality.AUDIO],
             temperature=0.95,
             enable_affective_dialog=True if (use_affective and hs.affectiveDialog) else None,
-            thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL),
+            thinking_config=(
+                types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL)
+                if include_thinking
+                else None
+            ),
             speech_config=types.SpeechConfig(
-                language_code="ru-RU",
+                language_code="ru-RU" if include_lang else None,
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(
                         voice_name=hs.actorVoice or "Charon"
@@ -371,33 +377,41 @@ class GeminiLiveActor:
         )
 
     async def _run_single_live_session(self) -> None:
-        # Prefer v1alpha when Affective Dialog is enabled (native emotional & NPC voice shifting),
-        # with automatic seamless fallback to v1beta if needed.
+        # Prefer Affective Dialog acting on v1alpha for authentic Breganov & NPC voice morphing,
+        # falling back cleanly to gemini-4-live on v1alpha/v1beta if needed.
         want_affective = self.hub.state.hostSettings.affectiveDialog
-        attempts: list[tuple[str, bool]] = (
-            [("v1alpha", True), ("v1beta", True), ("v1beta", False)]
+        attempts: list[tuple[str, str, bool, bool]] = (
+            [
+                (settings.affective_live_model, "v1alpha", True, False),
+                (settings.live_model, "v1alpha", False, True),
+                (settings.live_model, "v1beta", False, False),
+            ]
             if want_affective
-            else [("v1beta", False)]
+            else [
+                (settings.live_model, "v1alpha", False, True),
+                (settings.live_model, "v1beta", False, False),
+            ]
         )
 
         last_exc: Exception | None = None
-        for api_ver, use_aff in attempts:
+        for model_id, api_ver, use_aff, inc_think in attempts:
             client = genai.Client(
                 api_key=self._api_key,
                 http_options=types.HttpOptions(api_version=api_ver),
             )
-            config = self._build_live_config(use_affective=use_aff)
+            config = self._build_live_config(use_affective=use_aff, include_thinking=inc_think)
             self._reconnect_event.clear()
             try:
-                async with client.aio.live.connect(model=settings.live_model, config=config) as session:
+                async with client.aio.live.connect(model=model_id, config=config) as session:
                     self._session = session
                     self._session_started_at = time.time()
                     voice_label = self.hub.state.hostSettings.actorVoice
                     aff_tag = " • Affective Acting" if use_aff else ""
+                    self.hub.state.actor.model = model_id
                     await self._set_actor_status(
                         "listening",
                         mode="gemini_live",
-                        note=f"В эфире ({settings.live_model} • {voice_label}{aff_tag})",
+                        note=f"В эфире ({model_id} • {voice_label}{aff_tag})",
                     )
 
                     watchdog_task = asyncio.create_task(self._nine_minute_watchdog())
@@ -416,7 +430,8 @@ class GeminiLiveActor:
                 if "API key not valid" in err_s or "API_KEY_INVALID" in err_s:
                     raise
                 logger.info(
-                    "Live connect attempt (%s, affective=%s) failed (%s), trying next fallback...",
+                    "Live connect attempt (model=%s, %s, affective=%s) failed (%s), trying next fallback...",
+                    model_id,
                     api_ver,
                     use_aff,
                     err_s,

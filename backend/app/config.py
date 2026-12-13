@@ -26,6 +26,19 @@ def detect_lan_ip() -> str:
     return ip
 
 
+def _resolve_gemini_api_key() -> str:
+    k1 = os.getenv("GEMINI_API_KEY", "").strip()
+    k2 = os.getenv("GEMINI_API_KEY2", "").strip()
+    if k1 == "your_gemini_api_key_here":
+        k1 = ""
+    if k2 == "your_gemini_api_key_here":
+        k2 = ""
+    # Prefer standard AI Studio API key when k1 is empty or an oversized stand-in token
+    if k2 and (not k1 or (len(k1) > 120 and len(k2) <= 120)):
+        return k2
+    return k1 or k2
+
+
 @dataclass
 class Settings:
     project_root: Path = PROJECT_ROOT
@@ -42,8 +55,13 @@ class Settings:
     )
     public_base_url: str = field(default_factory=lambda: os.getenv("PUBLIC_BASE_URL", "").strip())
 
-    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
+    gemini_api_key: str = field(default_factory=_resolve_gemini_api_key)
     live_model: str = field(default_factory=lambda: os.getenv("GEMINI_LIVE_MODEL", "gemini-4-live"))
+    affective_live_model: str = field(
+        default_factory=lambda: os.getenv(
+            "GEMINI_AFFECTIVE_LIVE_MODEL", "gemini-2.5-flash-native-audio-latest"
+        )
+    )
     director_fast_model: str = field(
         default_factory=lambda: os.getenv("GEMINI_DIRECTOR_MODEL", "gemini-4-hydrogen")
     )

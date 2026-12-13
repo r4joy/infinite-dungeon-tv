@@ -185,11 +185,6 @@ class AutomatedShowcaseRunner:
                         stat="cha",
                         forced_rolls=[1],
                     )
-                elif action == "spot_egg_valera":
-                    await self.hub.handle_spot_easter_egg(
-                        player_id=cast["valera"].id,
-                        guess_text="синие кристаллы Во все тяжкие Хайзенберг",
-                    )
                 elif action == "show_handout":
                     await self.hub.actor_tool_set_music_mood("comedy")
                 elif action == "crit_20_climax":
@@ -212,16 +207,25 @@ class AutomatedShowcaseRunner:
                 )
 
                 dur = float(beat.get("durationSec", 10.0))
-                if action == "show_handout" and role == "player_and_gm":
-                    # Let Sir Dushnislav finish his pompous demand (~7.2s), then flip to GM & pop handout
-                    split = min(7.2, dur * 0.4)
+                exact_split = beat.get("playerSplitSec")
+                if action == "spot_egg_valera":
+                    coin_cue = min(10.9, dur * 0.68)
+                    await asyncio.sleep(coin_cue)
+                    await self.hub.handle_spot_easter_egg(
+                        player_id=cast["valera"].id,
+                        guess_text="синие кристаллы Во все тяжкие Хайзенберг",
+                    )
+                    await asyncio.sleep(max(0.5, dur - coin_cue + 0.35))
+                elif action == "show_handout" and role == "player_and_gm":
+                    split = float(exact_split) if exact_split else min(7.2, dur * 0.4)
                     await asyncio.sleep(split)
                     await self._set_player_ptt(None)
+                    handout_wait = max(0.5, dur - split - 4.2)
+                    await asyncio.sleep(handout_wait)
                     await self.hub.actor_tool_show_handout("handout_customs_01")
-                    await asyncio.sleep(max(0.5, dur - split + 0.35))
+                    await asyncio.sleep(4.55)
                 elif action == "crit_20_climax" and role == "player_and_gm":
-                    # Let Vitya announce Plan B (~7.0s), then fire ability + Nat 20 Kill Bill flash!
-                    split = min(7.0, dur * 0.35)
+                    split = float(exact_split) if exact_split else min(7.0, dur * 0.35)
                     await asyncio.sleep(split)
                     await self._set_player_ptt(None)
                     await self.hub.actor_tool_set_music_mood("finale")
