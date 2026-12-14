@@ -15,3 +15,5 @@ data/certs/
 data/campaigns/
 data/style_references/
 !data/media/*.png
+
+data/media/p_*
