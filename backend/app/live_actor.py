@@ -220,6 +220,7 @@ class GeminiLiveActor:
         self._in_Buffer_transcript: list[str] = []
         self._out_Buffer_transcript: list[str] = []
         self._active_ptt_speaker_label: str | None = None
+        self._pending_cues: list[tuple[str, bool]] = []
 
     async def start(self) -> None:
         self._stop_event.clear()
@@ -518,6 +519,7 @@ class GeminiLiveActor:
                         if joined_out:
                             await self.hub.append_transcript("Мастер", "gm", joined_out)
                     await self._set_actor_status("listening")
+                    await self._flush_pending_cues()
 
     async def _handle_tool_calls(self, session: Any, function_calls: list[Any]) -> None:
         responses: list[types.FunctionResponse] = []
@@ -650,6 +652,30 @@ class GeminiLiveActor:
                     break
             self._launch_demo_response(trigger="text", player=active_player, context_text=text)
 
+    async def enqueue_director_cue(self, text: str, trigger_reply: bool = True) -> None:
+        """
+        Inject a hidden [DIRECTOR_CUE: ...] without cutting off an active PTT speaker or
+        the Master mid-sentence. If the floor or Master is busy, queues until turn_complete.
+        """
+        await self.push_context_update()
+        busy = (
+            self.hub.state.floor.activeSpeakerId is not None
+            or self.hub.state.actor.status == "speaking"
+        )
+        if busy and self._session is not None:
+            self._pending_cues.append((text, trigger_reply))
+            return
+        await self.inject_turn_text(text, trigger_reply=trigger_reply)
+
+    async def _flush_pending_cues(self) -> None:
+        if not self._pending_cues or self.hub.state.floor.activeSpeakerId is not None:
+            return
+        batch = list(self._pending_cues)
+        self._pending_cues.clear()
+        combined = "\n".join(item[0] for item in batch)
+        should_reply = any(item[1] for item in batch)
+        await self.inject_turn_text(combined, trigger_reply=should_reply)
+
     async def push_context_update(self) -> None:
         if self._session:
             try:
@@ -706,22 +732,35 @@ class GeminiLiveActor:
                 },
             ]
         elif "[DIRECTOR_CUE: NEW_PLAYER_JOINED]" in context_text and player:
+            hook_line = (
+                f"{char_name} ({player.raceClass.lower()}) врывается в сцену: {player.entranceHook}"
+                if player.entranceHook
+                else (
+                    f"Деревянная дверь лесной будки с полумесяцем распахивается с треском, и на мокрые доски пирса "
+                    f"вываливается {char_name} — {player.raceClass.lower()}."
+                )
+            )
             segments = [
                 {
                     "register": "narrator",
-                    "text": (
-                        f"Деревянная дверь лесной будки с полумесяцем распахивается с треском, и на мокрые доски пирса "
-                        f"вываливается {char_name} — {player.raceClass.lower()}."
-                    ),
+                    "text": hook_line,
                 },
                 {
                     "register": "elf",
-                    "text": "Это патруль Цитадели! Просьба предъявить декларацию... хотя вы же понимаете, что это не просьба.",
+                    "text": "Секундочку! Это ещё кто такой?! Предъявите санитарную декларацию!",
                 },
                 {
                     "register": "deadpan",
                     "text": f"Добро пожаловать в игру, {char_name}. Твой ход — как будешь выкручиваться?",
                 },
+            ]
+        elif "[DIRECTOR_CUE: PLAYER_AFK]" in context_text and player:
+            excuse = player.afkReason or "застрял головой в бочке с квашеной капустой"
+            segments = [
+                {
+                    "register": "deadpan",
+                    "text": f"Тем временем {char_name} {excuse}. Не будем ему мешать — кто берёт инициативу на себя?",
+                }
             ]
         elif "КРИТИЧЕСКАЯ 1" in context_text:
             segments = [

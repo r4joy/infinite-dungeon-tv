@@ -28,11 +28,27 @@ import type {
   GameState,
   HostSettings,
   NetworkInfo,
+  PendingOnboardingJob,
+  PlayerCharacter,
 } from '../types/game'
 
 interface CoinToast {
   id: string
   characterName: string
+  reason: string
+}
+
+interface ArrivalSpotlight {
+  id: string
+  player: PlayerCharacter
+  entranceHook: string
+  hasSelfie: boolean
+}
+
+interface AfkToast {
+  id: string
+  characterName: string
+  status: 'active' | 'afk'
   reason: string
 }
 
@@ -69,9 +85,13 @@ export function TablePage() {
   const [showcaseMeta, setShowcaseMeta] = useState<ShowcaseBeatMeta | null>(null)
   const [visibleDiceResult, setVisibleDiceResult] = useState<DiceRollResult | null>(null)
   const [coinToast, setCoinToast] = useState<CoinToast | null>(null)
+  const [pendingOnboardings, setPendingOnboardings] = useState<PendingOnboardingJob[]>([])
+  const [arrivalSpotlight, setArrivalSpotlight] = useState<ArrivalSpotlight | null>(null)
+  const [afkToast, setAfkToast] = useState<AfkToast | null>(null)
 
   const wsRef = useRef<WebSocket | null>(null)
   const diceTimerRef = useRef<number | null>(null)
+  const arrivalTimerRef = useRef<number | null>(null)
 
   const handleUnlockAudio = useCallback(async () => {
     const ok = await tableAudio.unlock()
@@ -171,6 +191,36 @@ export function TablePage() {
                   )
                 }
               }
+              break
+            }
+            case 'onboarding_progress': {
+              setPendingOnboardings(Array.isArray(msg.pending) ? msg.pending : [])
+              break
+            }
+            case 'player_joined_spotlight': {
+              if (msg.player) {
+                tableAudio.playHeroArrivalSfx()
+                setArrivalSpotlight({
+                  id: `${Date.now()}`,
+                  player: msg.player as PlayerCharacter,
+                  entranceHook: String(msg.entranceHook || ''),
+                  hasSelfie: Boolean(msg.hasSelfie),
+                })
+                if (arrivalTimerRef.current) window.clearTimeout(arrivalTimerRef.current)
+                arrivalTimerRef.current = window.setTimeout(() => {
+                  setArrivalSpotlight(null)
+                }, 7200)
+              }
+              break
+            }
+            case 'player_afk_changed': {
+              setAfkToast({
+                id: `${Date.now()}`,
+                characterName: String(msg.characterName || 'Герой'),
+                status: msg.status === 'afk' ? 'afk' : 'active',
+                reason: String(msg.reason || ''),
+              })
+              window.setTimeout(() => setAfkToast(null), 5400)
               break
             }
             case 'floor_updated': {
@@ -610,11 +660,11 @@ export function TablePage() {
               </button>
               <a
                 id="link-open-play-tab"
-                href="/play?slot=1"
+                href={`/play?slot=${state.players.length + 1}`}
                 target="_blank"
                 rel="noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                title="Открыть мобильный пульт в новой вкладке"
+                title="Открыть мобильный пульт нового гостя в соседней вкладке"
                 className="text-stone-400 hover:text-amber-300"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -635,6 +685,16 @@ export function TablePage() {
                 </p>
               </div>
             )}
+
+            {pendingOnboardings.length > 0 && (
+              <div
+                id="table-onboarding-progress"
+                className="mt-2.5 max-w-[154px] rounded-xl bg-amber-500/15 px-2.5 py-1.5 text-[10px] font-bold text-amber-200 ring-1 ring-amber-400/35"
+              >
+                <span className="animate-pulse">🎨 За кулисами:</span>{' '}
+                {pendingOnboardings.map((j) => j.realName).join(', ')} куёт героя...
+              </div>
+            )}
           </div>
         </aside>
       </header>
@@ -645,6 +705,90 @@ export function TablePage() {
         visibleResult={visibleDiceResult}
         onDismissResult={() => setVisibleDiceResult(null)}
       />
+
+      {/* Dynamic Drop-In New Hero Arrival Spotlight */}
+      <AnimatePresence>
+        {arrivalSpotlight && (
+          <motion.div
+            key={arrivalSpotlight.id}
+            id="table-arrival-spotlight"
+            initial={{ opacity: 0, y: -42, scale: 0.88 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -24, scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+            onClick={(e) => {
+              e.stopPropagation()
+              setArrivalSpotlight(null)
+            }}
+            className="tavern-panel fixed top-24 left-1/2 z-40 flex w-full max-w-2xl -translate-x-1/2 cursor-pointer items-center gap-5 rounded-3xl border-2 border-amber-400/70 p-5 shadow-2xl"
+          >
+            <div className="relative shrink-0">
+              <img
+                src={arrivalSpotlight.player.portraitUrl}
+                alt={arrivalSpotlight.player.characterName}
+                className="h-28 w-28 rounded-2xl border-2 border-amber-300 object-cover shadow-xl"
+              />
+              {arrivalSpotlight.player.tokenUrl && (
+                <img
+                  src={arrivalSpotlight.player.tokenUrl}
+                  alt="Фишка карты"
+                  title="Прозрачная фишка для тактической карты"
+                  className="absolute -right-3 -bottom-3 h-12 w-12 object-contain drop-shadow-lg"
+                />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-[11px] font-extrabold tracking-wider text-amber-400 uppercase">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {arrivalSpotlight.hasSelfie
+                    ? 'Новый герой по селфи врывается за стол!'
+                    : 'Новый герой врывается за стол!'}
+                </span>
+              </div>
+              <h2 className="font-display mt-0.5 truncate text-2xl font-bold text-amber-50">
+                {arrivalSpotlight.player.characterName}{' '}
+                <span className="text-sm font-semibold text-stone-400">
+                  ({arrivalSpotlight.player.realName})
+                </span>
+              </h2>
+              <p className="text-xs font-bold text-amber-200/90">
+                {arrivalSpotlight.player.raceClass}
+              </p>
+              {arrivalSpotlight.entranceHook && (
+                <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-stone-200">
+                  {arrivalSpotlight.entranceHook}
+                </p>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* AFK / Return Toast */}
+      <AnimatePresence>
+        {afkToast && (
+          <motion.div
+            key={afkToast.id}
+            id="table-afk-toast"
+            initial={{ opacity: 0, y: -24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            className="tavern-panel fixed top-24 right-8 z-35 max-w-sm rounded-2xl px-4 py-3 text-xs text-amber-100 shadow-xl"
+          >
+            {afkToast.status === 'afk' ? (
+              <p>
+                🍺 <strong>{afkToast.characterName}</strong> временно выпал из сцены:{' '}
+                <span className="text-stone-300">{afkToast.reason}</span>
+              </p>
+            ) : (
+              <p>
+                ⚔️ <strong>{afkToast.characterName}</strong> вернулся за игровой стол!
+              </p>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Center Handout Prop Card ("Вынесите карточку!") */}
       <AnimatePresence>
@@ -755,7 +899,7 @@ export function TablePage() {
                 >
                   пульт игрока
                 </a>
-                ), чтобы ворваться в партию.
+                ), чтобы сделать селфи и ворваться в партию.
               </span>
             </div>
           ) : (
@@ -768,21 +912,23 @@ export function TablePage() {
                   key={hero.id}
                   id={`party-card-${hero.id}`}
                   layout
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setInspectedHeroId(hero.id)
-                  }}
+                  initial={{ opacity: 0, y: 42, scale: 0.88 }}
                   animate={{
+                    opacity: isAfk ? 0.58 : 1,
                     scale: isSpeaking ? 1.07 : 1,
                     y: isSpeaking ? -10 : 0,
                   }}
                   transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setInspectedHeroId(hero.id)
+                  }}
                   title="Нажмите, чтобы открыть полный лист героя ПЧК"
                   className={`relative flex w-52 shrink-0 cursor-pointer flex-col overflow-hidden rounded-2xl border bg-stone-950 shadow-2xl transition hover:border-amber-300/60 ${
                     isSpeaking
                       ? 'border-amber-400 ring-2 ring-amber-400'
                       : 'border-amber-100/20'
-                  } ${isAfk ? 'opacity-55 grayscale' : ''}`}
+                  } ${isAfk ? 'grayscale' : ''}`}
                 >
                   {/* Full Uncropped 1:1 ПЧК Character Portrait on Warm Burlap */}
                   <div className="relative aspect-square w-full overflow-hidden bg-[#4a321f]">
@@ -791,6 +937,11 @@ export function TablePage() {
                       alt={hero.characterName}
                       className="h-full w-full object-cover"
                     />
+                    {isAfk && (
+                      <div className="absolute inset-x-0 bottom-2 mx-auto w-fit rounded-full bg-stone-950/90 px-3 py-0.5 text-[10px] font-extrabold tracking-wider text-amber-300 uppercase ring-1 ring-amber-400/50">
+                        AFK • отошёл
+                      </div>
+                    )}
 
                     {/* Top-Left Iconic ПЧК Riveted Iron AC Shield + Crimson HP Heart */}
                     <div className="absolute top-2 left-2 flex flex-col items-center gap-1">

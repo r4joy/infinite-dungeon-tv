@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import time
+import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -13,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .campaign_store import CHARACTER_ARCHETYPES, CampaignStore
 from .certs import ensure_https_certificates
+from .character_forge import CharacterForgeService
 from .config import detect_lan_ip, settings
 from .hub import DungeonHub
 from .live_actor import GeminiLiveActor
@@ -26,6 +29,7 @@ store = CampaignStore()
 hub = DungeonHub(store)
 actor = GeminiLiveActor(hub)
 hub.attach_actor(actor)
+character_forge = CharacterForgeService()
 showcase_runner = AutomatedShowcaseRunner(hub, store)
 
 
@@ -33,8 +37,10 @@ showcase_runner = AutomatedShowcaseRunner(hub, store)
 async def lifespan(_app: FastAPI):
     settings.ensure_dirs()
     ensure_https_certificates(settings.certs_dir)
+    hub.start_afk_watchdog()
     await actor.start()
     yield
+    await hub.stop_afk_watchdog()
     await showcase_runner.stop(silent=True)
     await actor.stop()
 
@@ -42,7 +48,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="Infinite Dungeon TV",
     description="AI Game Master в духе «Подземелий Чикен Карри» (FastAPI + Gemini 4 Live)",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
 
@@ -112,34 +118,84 @@ async def get_state() -> dict[str, Any]:
 
 @app.post("/api/players/join")
 async def join_player(payload: JoinPlayerPayload) -> dict[str, Any]:
-    player, is_new = store.upsert_player(
-        real_name=payload.realName,
-        character_name=payload.characterName,
-        vibe_tags=payload.vibeTags,
-        player_id=payload.playerId,
-    )
-    await hub.broadcast_state()
-    await actor.push_context_update()
+    # Fast-path reconnect if existing playerId returns without requesting regeneration or new selfie
+    if payload.playerId and not payload.regenerate and not payload.selfieDataUrl:
+        existing = hub.get_player(payload.playerId)
+        if existing:
+            existing.status = "active"
+            existing.afkReason = ""
+            existing.lastSeenAt = time.time()
+            if payload.realName.strip():
+                existing.realName = payload.realName.strip()
+            if payload.characterName.strip():
+                existing.characterName = payload.characterName.strip()
+            store.sync_player_map_entity(existing)
+            store.save()
+            await hub.broadcast_state()
+            await actor.push_context_update()
+            return {
+                "player": existing.model_dump(by_alias=True),
+                "isNew": False,
+                "entranceHook": existing.entranceHook,
+                "state": hub.state.model_dump(by_alias=True),
+            }
 
-    if is_new and not hub.state.hostSettings.masterPaused and not hub.showcase_active:
-        cue = (
-            f"[DIRECTOR_CUE: NEW_PLAYER_JOINED] За стол ворвался новый герой: "
-            f"{player.characterName} (игрок {player.realName}, {player.raceClass}). "
-            f"Предыстория: {player.backstory} "
-            f"Органично и смешно вплети его появление в сцену «{hub.state.currentScene.name}» "
-            f"(например, вывалился из бочки с капустой или вышел из тумана) и передай ему слово!"
+    job_id = f"join_{uuid.uuid4().hex[:8]}"
+    has_selfie = bool(payload.selfieDataUrl and payload.selfieDataUrl.strip())
+    await hub.announce_onboarding_start(
+        job_id=job_id,
+        real_name=payload.realName.strip() or "Гость",
+        character_name=payload.characterName.strip(),
+        has_selfie=has_selfie,
+    )
+    try:
+        target_pid = None if payload.regenerate else payload.playerId
+        player, entrance_hook = await character_forge.forge_new_player(
+            real_name=payload.realName,
+            character_name=payload.characterName,
+            vibe_tags=payload.vibeTags,
+            selfie_data_url=payload.selfieDataUrl,
+            state=hub.state,
+            player_id=target_pid,
         )
-        await actor.inject_turn_text(cue, trigger_reply=True)
+        store.register_forged_player(player)
+    finally:
+        await hub.announce_onboarding_end(job_id)
+
+    await hub.broadcast_state()
+    await hub.broadcast_table(
+        {
+            "type": "player_joined_spotlight",
+            "player": player.model_dump(by_alias=True),
+            "entranceHook": entrance_hook,
+            "hasSelfie": has_selfie,
+        }
+    )
+
+    if not hub.state.hostSettings.masterPaused and not hub.showcase_active:
+        cue = (
+            f"[DIRECTOR_CUE: NEW_PLAYER_JOINED] За стол только что ворвался новый герой: "
+            f"{player.characterName} (игрок {player.realName}, {player.raceClass}). "
+            f"Сюжетный хук появления: {entrance_hook} "
+            f"Предыстория: {player.backstory} "
+            f"Органично и смешно вплети его появление в сцену «{hub.state.currentScene.name}», "
+            f"заверши фирменной фразой «Добро пожаловать в игру, {player.characterName}!» и передай ему слово!"
+        )
+        await hub._send_director_cue(cue, trigger_reply=True)
+    else:
+        await actor.push_context_update()
 
     return {
         "player": player.model_dump(by_alias=True),
-        "isNew": is_new,
+        "isNew": True,
+        "entranceHook": entrance_hook,
         "state": hub.state.model_dump(by_alias=True),
     }
 
 
 @app.post("/api/host/settings")
 async def update_host_settings(patch: HostSettingsPatch) -> dict[str, Any]:
+    global character_forge
     hs = hub.state.hostSettings
     if patch.toxicityLevel is not None:
         hs.toxicityLevel = patch.toxicityLevel
@@ -153,6 +209,8 @@ async def update_host_settings(patch: HostSettingsPatch) -> dict[str, Any]:
         hs.voiceVolume = max(0.0, min(1.5, patch.voiceVolume))
     if patch.musicVolume is not None:
         hs.musicVolume = max(0.0, min(1.0, patch.musicVolume))
+    if patch.afkTimeoutMinutes is not None:
+        hs.afkTimeoutMinutes = max(1, min(120, int(patch.afkTimeoutMinutes)))
     voice_changed = False
     if patch.actorVoice is not None and patch.actorVoice != hs.actorVoice:
         hs.actorVoice = patch.actorVoice
@@ -162,6 +220,8 @@ async def update_host_settings(patch: HostSettingsPatch) -> dict[str, Any]:
         voice_changed = True
     if patch.forceDemoMode is not None:
         hs.forceDemoMode = patch.forceDemoMode
+    if patch.geminiApiKey is not None and patch.geminiApiKey.strip():
+        character_forge = CharacterForgeService(api_key=patch.geminiApiKey.strip())
 
     store.save()
     await hub.broadcast_state()

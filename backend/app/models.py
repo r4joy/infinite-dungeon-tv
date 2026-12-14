@@ -130,6 +130,8 @@ class PlayerCharacter(BaseModel):
     abilities: list[CharacterAbility] = Field(default_factory=list)
     inventory: list[str] = Field(default_factory=list)
     statusEffects: list[str] = Field(default_factory=list)
+    entranceHook: str = ""
+    afkReason: str = ""
     status: Literal["active", "afk", "dead"] = "active"
     joinedAt: float = Field(default_factory=time.time)
     lastSeenAt: float = Field(default_factory=time.time)
@@ -204,6 +206,7 @@ class HostSettings(BaseModel):
     actorVoice: ActorVoiceName = "Charon"
     affectiveDialog: bool = True
     forceDemoMode: bool = False
+    afkTimeoutMinutes: int = 20
     maxCutscenesPerSession: int = 4
     minSceneImageIntervalSec: int = 60
 
@@ -253,6 +256,8 @@ class JoinPlayerPayload(BaseModel):
     realName: str = Field(default="Гость", min_length=1, max_length=40)
     characterName: str = Field(default="", max_length=50)
     vibeTags: list[str] = Field(default_factory=list)
+    selfieDataUrl: str | None = None
+    regenerate: bool = False
 
 
 class HostSettingsPatch(BaseModel):
@@ -264,6 +269,7 @@ class HostSettingsPatch(BaseModel):
     actorVoice: ActorVoiceName | None = None
     affectiveDialog: bool | None = None
     forceDemoMode: bool | None = None
+    afkTimeoutMinutes: int | None = None
     geminiApiKey: str | None = None
 
 

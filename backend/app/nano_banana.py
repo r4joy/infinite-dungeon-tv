@@ -12,6 +12,7 @@ from .config import settings
 
 PCKVisualKind = Literal["portrait", "scene", "handout_sepia", "vtt_map", "token"]
 DirectorLens = Literal["guy_ritchie", "tarantino", "tarantino_impact", "wes_anderson"]
+_STYLE_REF_CACHE: dict[str, Image.Image] = {}
 
 # =============================================================================
 # LAW #0 (IMMUTABLE / NON-OVERRIDABLE ART DIRECTION RULE)
@@ -256,9 +257,16 @@ class NanoBanana3Service:
 
         refs: list[Image.Image] = []
         for fname in filenames:
-            p = self._ref_pack_dir / fname
-            if p.exists():
-                refs.append(Image.open(p).convert("RGB"))
+            cached = _STYLE_REF_CACHE.get(fname)
+            if cached is None:
+                p = self._ref_pack_dir / fname
+                if p.exists():
+                    im = Image.open(p).convert("RGB")
+                    im.thumbnail((512, 512), Image.Resampling.LANCZOS)
+                    _STYLE_REF_CACHE[fname] = im
+                    cached = im
+            if cached is not None:
+                refs.append(cached)
         return refs
 
     async def generate_image(

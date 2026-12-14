@@ -353,6 +353,30 @@ class TableAudioEngine {
       osc.stop(now + 0.88)
     })
   }
+
+  playHeroArrivalSfx(): void {
+    if (!this.ctx || this.ctx.state !== 'running' || this.isShowcaseClipPlaying()) return
+    const now = this.ctx.currentTime
+    // Warm tavern lute arpeggio flourish when a new hero crashes into the dungeon
+    ;[196.0, 246.94, 293.66, 392.0].forEach((freq, idx) => {
+      if (!this.ctx) return
+      const osc = this.ctx.createOscillator()
+      const filter = this.ctx.createBiquadFilter()
+      const gain = this.ctx.createGain()
+      const t0 = now + idx * 0.075
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, t0)
+      filter.type = 'lowpass'
+      filter.frequency.setValueAtTime(820, t0)
+      gain.gain.setValueAtTime(0.11, t0)
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.65)
+      osc.connect(filter)
+      filter.connect(gain)
+      gain.connect(this.ctx.destination)
+      osc.start(t0)
+      osc.stop(t0 + 0.68)
+    })
+  }
 }
 
 export const tableAudio = new TableAudioEngine()

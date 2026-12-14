@@ -89,7 +89,17 @@ export interface PlayerCharacter {
   abilities: CharacterAbility[]
   inventory: string[]
   statusEffects: string[]
+  entranceHook?: string
+  afkReason?: string
   status: 'active' | 'afk' | 'dead'
+}
+
+export interface PendingOnboardingJob {
+  jobId: string
+  realName: string
+  characterName: string
+  hasSelfie: boolean
+  startedAt: number
 }
 
 export interface TranscriptEntry {
@@ -159,6 +169,7 @@ export interface HostSettings {
   actorVoice?: ActorVoiceName
   affectiveDialog?: boolean
   forceDemoMode: boolean
+  afkTimeoutMinutes?: number
   maxCutscenesPerSession: number
   minSceneImageIntervalSec: number
 }

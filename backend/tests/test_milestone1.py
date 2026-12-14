@@ -175,12 +175,14 @@ def test_session_resumption_prompt_injects_gamestate_and_last_10_transcript_line
 
 def test_fastapi_endpoints_and_websockets_e2e() -> None:
     store.reset_campaign()
+    store.state.hostSettings.forceDemoMode = True
     mock_actor = RecordingMockActor()
     hub.attach_actor(mock_actor)
 
     with TestClient(app) as client:
         # Re-attach mock actor after lifespan
         hub.attach_actor(mock_actor)
+        store.state.hostSettings.forceDemoMode = True
 
         health = client.get("/api/health").json()
         assert health["status"] == "ok"

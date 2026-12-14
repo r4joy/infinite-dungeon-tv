@@ -10,6 +10,7 @@ from typing import Any, Protocol
 from fastapi import WebSocket
 
 from .campaign_store import CampaignStore
+from .character_forge import AFK_EXCUSES_RU
 from .models import (
     AdvantageMode,
     DiceRollRequest,
@@ -55,6 +56,8 @@ class DungeonHub:
         self.actor: ActorController | None = None
         self._floor_lock = asyncio.Lock()
         self._ptt_watchdog_task: asyncio.Task[None] | None = None
+        self._afk_watchdog_task: asyncio.Task[None] | None = None
+        self.pending_joins: dict[str, dict[str, Any]] = {}
         self.showcase_active: bool = False
 
     @property
@@ -536,10 +539,111 @@ class DungeonHub:
 
         return result
 
+    async def _send_director_cue(self, cue: str, trigger_reply: bool = True) -> None:
+        if not self.actor or self.state.hostSettings.masterPaused or self.showcase_active:
+            return
+        enqueue_fn = getattr(self.actor, "enqueue_director_cue", None)
+        if callable(enqueue_fn):
+            await enqueue_fn(cue, trigger_reply=trigger_reply)
+        else:
+            await self.actor.inject_turn_text(cue, trigger_reply=trigger_reply)
+
+    async def announce_onboarding_start(self, job_id: str, real_name: str, character_name: str, has_selfie: bool) -> None:
+        self.pending_joins[job_id] = {
+            "jobId": job_id,
+            "realName": real_name,
+            "characterName": character_name,
+            "hasSelfie": has_selfie,
+            "startedAt": time.time(),
+        }
+        await self.broadcast_table(
+            {
+                "type": "onboarding_progress",
+                "pending": list(self.pending_joins.values()),
+            }
+        )
+
+    async def announce_onboarding_end(self, job_id: str) -> None:
+        self.pending_joins.pop(job_id, None)
+        await self.broadcast_table(
+            {
+                "type": "onboarding_progress",
+                "pending": list(self.pending_joins.values()),
+            }
+        )
+
+    def start_afk_watchdog(self) -> None:
+        if self._afk_watchdog_task and not self._afk_watchdog_task.done():
+            return
+
+        async def _loop() -> None:
+            while True:
+                await asyncio.sleep(30.0)
+                try:
+                    await self.check_inactive_players()
+                except Exception as exc:
+                    logger.warning("AFK watchdog check error: %s", exc)
+
+        self._afk_watchdog_task = asyncio.create_task(_loop())
+
+    async def stop_afk_watchdog(self) -> None:
+        if self._afk_watchdog_task and not self._afk_watchdog_task.done():
+            self._afk_watchdog_task.cancel()
+            try:
+                await self._afk_watchdog_task
+            except asyncio.CancelledError:
+                pass
+        self._afk_watchdog_task = None
+
+    async def check_inactive_players(
+        self,
+        timeout_sec: float | None = None,
+        now: float | None = None,
+    ) -> list[PlayerCharacter]:
+        """Mark active players inactive longer than afkTimeoutMinutes (default 20 min) as AFK."""
+        if self.showcase_active:
+            return []
+        current_ts = now if now is not None else time.time()
+        limit_sec = (
+            timeout_sec
+            if timeout_sec is not None
+            else max(60.0, float(self.state.hostSettings.afkTimeoutMinutes) * 60.0)
+        )
+        went_afk: list[PlayerCharacter] = []
+        for idx, player in enumerate(self.state.players):
+            if player.status == "active" and (current_ts - player.lastSeenAt) >= limit_sec:
+                if self.state.floor.activeSpeakerId == player.id:
+                    await self.release_ptt(player.id, reason="afk_timeout")
+                player.status = "afk"
+                player.afkReason = AFK_EXCUSES_RU[idx % len(AFK_EXCUSES_RU)]
+                went_afk.append(player)
+
+        if went_afk:
+            self.store.save()
+            await self.broadcast_state()
+            for p in went_afk:
+                await self.broadcast_all(
+                    {
+                        "type": "player_afk_changed",
+                        "playerId": p.id,
+                        "characterName": p.characterName,
+                        "status": "afk",
+                        "reason": p.afkReason,
+                        "auto": True,
+                    }
+                )
+                cue = (
+                    f"[DIRECTOR_CUE: PLAYER_AFK] Герой {p.characterName} ({p.realName}) не подавал признаков жизни "
+                    f"и временно выпал из сцены: {p.afkReason}. Коротко и смешно упомяни это при удобном случае."
+                )
+                await self._send_director_cue(cue, trigger_reply=False)
+        return went_afk
+
     async def handle_use_ability(self, player_id: str, ability_id: str) -> bool:
         player = self.get_player(player_id)
         if not player:
             return False
+        player.lastSeenAt = time.time()
         target = next((a for a in player.abilities if a.id == ability_id), None)
         if not target or target.charges <= 0:
             return False
@@ -561,20 +665,40 @@ class DungeonHub:
             return
         if self.state.floor.activeSpeakerId == player_id:
             await self.release_ptt(player_id, reason="afk")
-        player.status = "active" if player.status == "afk" else "afk"
+
+        if player.status == "afk":
+            player.status = "active"
+            player.afkReason = ""
+            player.lastSeenAt = time.time()
+        else:
+            player.status = "afk"
+            excuse_idx = int(time.time() + len(player.characterName)) % len(AFK_EXCUSES_RU)
+            player.afkReason = AFK_EXCUSES_RU[excuse_idx]
+
         self.store.save()
         await self.broadcast_state()
-        if self.actor and not self.state.hostSettings.masterPaused:
-            if player.status == "afk":
-                cue = (
-                    f"[DIRECTOR_CUE: PLAYER_AFK] Герой {player.characterName} ({player.realName}) временно отошел. "
-                    f"Коротко обыграй одной смешной фразой, как он нелепо выпал из сцены (застрял в бочке или уснул в капусте)."
-                )
-            else:
-                cue = (
-                    f"[DIRECTOR_CUE: PLAYER_RETURNED] Герой {player.characterName} ({player.realName}) вернулся в строй!"
-                )
-            await self.actor.inject_turn_text(cue, trigger_reply=False)
+        await self.broadcast_all(
+            {
+                "type": "player_afk_changed",
+                "playerId": player.id,
+                "characterName": player.characterName,
+                "status": player.status,
+                "reason": player.afkReason,
+                "auto": False,
+            }
+        )
+        if player.status == "afk":
+            cue = (
+                f"[DIRECTOR_CUE: PLAYER_AFK] Герой {player.characterName} ({player.realName}) нажал «Отойти» "
+                f"и временно выпадает из сцены: {player.afkReason}. Коротко обыграй это одной ироничной репликой."
+            )
+            await self._send_director_cue(cue, trigger_reply=True)
+        else:
+            cue = (
+                f"[DIRECTOR_CUE: PLAYER_RETURNED] Герой {player.characterName} ({player.realName}) выбрался обратно "
+                f"в сцену и снова в строю!"
+            )
+            await self._send_director_cue(cue, trigger_reply=False)
 
     # -------------------------------------------------------------------------
     # Actor NON_BLOCKING Tool Execution Handlers (PRD §5.3)

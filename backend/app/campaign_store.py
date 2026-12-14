@@ -354,11 +354,28 @@ class CampaignStore:
             status="active",
         )
         self.state.players.append(player)
+        self.sync_player_map_entity(player)
+        self.save()
+        return player, True
 
-        # Place circular hero token on the VTT stone bridge corridor (left of the red toll barrier)
-        idx_pos = len(self.state.players) - 1
-        col = idx_pos % 2
-        row = idx_pos // 2
+    def sync_player_map_entity(self, player: PlayerCharacter) -> None:
+        """Ensure player has an up-to-date MapEntity on the VTT map grid without overlapping party slots."""
+        for ent in self.state.currentScene.mapGrid.entities:
+            if ent.id == player.id:
+                ent.name = player.characterName
+                ent.hp = player.hp
+                ent.maxHp = player.maxHp
+                return
+
+        # Unlimited table grid placement on the party approach side of the VTT map
+        player_index = next(
+            (idx for idx, p in enumerate(self.state.players) if p.id == player.id),
+            max(0, len(self.state.players) - 1),
+        )
+        col = player_index % 3
+        row = (player_index // 3) % 4
+        x_pos = min(48.0, 22.0 + col * 10.5 + (row % 2) * 2.5)
+        y_pos = min(78.0, 32.0 + row * 13.0)
         self.state.currentScene.mapGrid.entities.append(
             MapEntity(
                 id=player.id,
@@ -366,9 +383,22 @@ class CampaignStore:
                 name=player.characterName,
                 hp=player.hp,
                 maxHp=player.maxHp,
-                x=min(45, 31 + col * 9),
-                y=min(66, 42 + row * 14),
+                x=x_pos,
+                y=y_pos,
             )
         )
+
+    def register_forged_player(self, player: PlayerCharacter) -> PlayerCharacter:
+        """Insert or replace a newly forged hero in GameState and sync their VTT map token."""
+        replaced = False
+        for idx, existing in enumerate(self.state.players):
+            if existing.id == player.id:
+                self.state.players[idx] = player
+                replaced = True
+                break
+        if not replaced:
+            self.state.players.append(player)
+        self.sync_player_map_entity(player)
         self.save()
-        return player, True
+        return player
+

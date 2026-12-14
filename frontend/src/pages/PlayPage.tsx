@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Camera,
   Coins,
   Coffee,
   Dices,
+  ImagePlus,
   Lock,
   MessageSquareLock,
   Mic,
+  RefreshCw,
   ScrollText,
   Send,
   Shield,
   Sparkles,
+  Trash2,
   UserCheck,
 } from 'lucide-react'
 import { MicPttStreamer } from '../lib/micPttStreamer'
@@ -26,6 +30,43 @@ import {
 
 type MobileTab = 'actions' | 'hero' | 'whisper'
 
+const VIBE_CHIPS: ReadonlyArray<{ tag: string; emoji: string; hint: string }> = [
+  { tag: 'Следопыт с паразитом', emoji: '🪱', hint: 'С телепатическим червём' },
+  { tag: 'Алкаш-маг', emoji: '🍷', hint: 'Чародей на самогоне' },
+  { tag: 'Душный паладин', emoji: '📜', hint: 'СНиПы и печати Света' },
+  { tag: 'Хитрый гоблин', emoji: '🗡️', hint: 'Решала и карманник' },
+  { tag: 'Бард-решала', emoji: '🪕', hint: 'Шансон и взятки' },
+  { tag: 'Случайный трэш', emoji: '🎲', hint: 'На волю Режиссёра!' },
+]
+
+const FORGING_JOKES: ReadonlyArray<string> = [
+  'Мастер придумывает, как тебя унизить...',
+  'Рисуем твой шарж на мешковине ПЧК (Nano Banana 3)...',
+  'Вырезаем прозрачную фишку для тактической карты...',
+  'Прячем тебя в бочку с квашеной капустой для врыва...',
+]
+
+function compressImageToDataUrl(source: HTMLImageElement | HTMLVideoElement, mirror = false): string {
+  const srcW = source instanceof HTMLVideoElement ? source.videoWidth || 640 : source.naturalWidth || 640
+  const srcH = source instanceof HTMLVideoElement ? source.videoHeight || 640 : source.naturalHeight || 640
+  const side = Math.min(srcW, srcH)
+  const sx = Math.max(0, Math.floor((srcW - side) / 2))
+  const sy = Math.max(0, Math.floor((srcH - side) * 0.32))
+  const target = Math.min(720, Math.max(320, side))
+
+  const canvas = document.createElement('canvas')
+  canvas.width = target
+  canvas.height = target
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return ''
+  if (mirror) {
+    ctx.translate(target, 0)
+    ctx.scale(-1, 1)
+  }
+  ctx.drawImage(source, sx, sy, side, side, 0, 0, target, target)
+  return canvas.toDataURL('image/jpeg', 0.86)
+}
+
 export function PlayPage() {
   const slotParam = useMemo(
     () => new URLSearchParams(window.location.search).get('slot') || '',
@@ -37,14 +78,20 @@ export function PlayPage() {
     window.localStorage.getItem(storageKey)
   )
   const [state, setState] = useState<GameState | null>(null)
-  const [archetypes, setArchetypes] = useState<ArchetypePreset[]>([])
+  const [_archetypes, setArchetypes] = useState<ArchetypePreset[]>([])
   const [wsConnected, setWsConnected] = useState(false)
 
   // Onboarding form state
   const [realName, setRealName] = useState('')
   const [characterName, setCharacterName] = useState('')
-  const [selectedTag, setSelectedTag] = useState('Следопыт с паразитом')
+  const [selectedTags, setSelectedTags] = useState<string[]>(['Случайный трэш'])
+  const [selfieDataUrl, setSelfieDataUrl] = useState<string | null>(null)
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [cameraError, setCameraError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
+  const [joinJokeIdx, setJoinJokeIdx] = useState(0)
+  const [joinElapsedSec, setJoinElapsedSec] = useState(0)
+  const [forceRegenerate, setForceRegenerate] = useState(false)
 
   // Mobile controller runtime state
   const [activeTab, setActiveTab] = useState<MobileTab>('actions')
@@ -62,6 +109,9 @@ export function PlayPage() {
 
   const wsRef = useRef<WebSocket | null>(null)
   const micRef = useRef<MicPttStreamer | null>(null)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const cameraStreamRef = useRef<MediaStream | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     document.title = 'Пульт героя — Infinite Dungeon TV'
@@ -180,25 +230,126 @@ export function PlayPage() {
     }
   }, [playerId])
 
+  const stopCameraStream = useCallback(() => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((t) => t.stop())
+      cameraStreamRef.current = null
+    }
+    setCameraOpen(false)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      stopCameraStream()
+    }
+  }, [stopCameraStream])
+
+  useEffect(() => {
+    if (!joining) {
+      setJoinJokeIdx(0)
+      setJoinElapsedSec(0)
+      return
+    }
+    const jokeTimer = window.setInterval(() => {
+      setJoinJokeIdx((i) => (i + 1) % FORGING_JOKES.length)
+    }, 2700)
+    const secTimer = window.setInterval(() => {
+      setJoinElapsedSec((s) => s + 1)
+    }, 1000)
+    return () => {
+      window.clearInterval(jokeTimer)
+      window.clearInterval(secTimer)
+    }
+  }, [joining])
+
+  const openFrontCamera = async () => {
+    setCameraError(null)
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Живая камера требует HTTPS — нажми «Фото / Галерея» рядом (работает везде!).')
+      fileInputRef.current?.click()
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } },
+        audio: false,
+      })
+      cameraStreamRef.current = stream
+      setCameraOpen(true)
+      window.setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream
+          void videoRef.current.play().catch(() => {})
+        }
+      }, 40)
+    } catch {
+      setCameraError('Доступ к камере отклонён или нужен HTTPS — выбери селфи кнопкой «Фото / Галерея».')
+    }
+  }
+
+  const captureFromVideo = () => {
+    if (!videoRef.current) return
+    const dataUrl = compressImageToDataUrl(videoRef.current, true)
+    if (dataUrl) {
+      setSelfieDataUrl(dataUrl)
+    }
+    stopCameraStream()
+  }
+
+  const handleGalleryFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => {
+      const img = new Image()
+      img.onload = () => {
+        const compressed = compressImageToDataUrl(img, false)
+        if (compressed) {
+          setSelfieDataUrl(compressed)
+          setCameraError(null)
+        }
+      }
+      img.src = String(reader.result || '')
+    }
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }
+
+  const toggleVibeTag = (tag: string) => {
+    setSelectedTags((prev) => {
+      if (prev.includes(tag)) {
+        return prev.length > 1 ? prev.filter((t) => t !== tag) : prev
+      }
+      if (prev.length >= 2) {
+        return [prev[1], tag]
+      }
+      return [...prev, tag]
+    })
+  }
+
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault()
     if (joining) return
+    stopCameraStream()
     setJoining(true)
     try {
       const resp = await fetch('/api/players/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          playerId,
+          playerId: forceRegenerate ? null : playerId,
           realName: realName.trim() || 'Гость',
           characterName: characterName.trim(),
-          vibeTags: selectedTag ? [selectedTag] : [],
+          vibeTags: selectedTags,
+          selfieDataUrl,
+          regenerate: forceRegenerate,
         }),
       })
       const data = await resp.json()
       const created = data.player as PlayerCharacter
       window.localStorage.setItem(storageKey, created.id)
       setPlayerId(created.id)
+      setForceRegenerate(false)
       setState(data.state as GameState)
     } finally {
       setJoining(false)
@@ -301,107 +452,262 @@ export function PlayPage() {
   }
 
   const leaveCharacter = () => {
+    stopCameraStream()
     window.localStorage.removeItem(storageKey)
     setPlayerId(null)
+    setForceRegenerate(true)
+    setSelfieDataUrl(null)
+    setCharacterName('')
     setMyLastRoll(null)
   }
 
-  // Screen 1: Zero-Friction Onboarding
+  // Screen 1: Zero-Friction Selfie Onboarding (1 step, 10-15s parallel forge)
   if (!playerId || !me) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-8">
-        <div className="tavern-panel rounded-3xl p-6">
-          <p className="text-xs font-extrabold tracking-widest text-amber-400 uppercase">
-            Пульт игрока • ПЧК
-          </p>
+      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-6">
+        <div className="tavern-panel relative overflow-hidden rounded-3xl p-5">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-extrabold tracking-widest text-amber-400 uppercase">
+              Бесконечный стол • ПЧК
+            </p>
+            {state?.currentScene?.name && (
+              <span className="max-w-[180px] truncate rounded-full bg-stone-900/90 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200/85 ring-1 ring-amber-300/20">
+                Сцена: {state.currentScene.name}
+              </span>
+            )}
+          </div>
           <h1 className="font-display mt-1 text-3xl font-bold text-amber-50">
-            Ворваться за стол
+            Ворваться по селфи
           </h1>
           <p className="mt-1 text-xs text-stone-300">
-            Звук игры идет только из колонок ПК/ТВ — телефон работает как твой голосовой пульт и кубики.
+            Сделай селфи — через ~12 секунд твой узнаваемый шарж ПЧК появится на ТВ, а Мастер вплетёт тебя прямо в идущую сцену!
           </p>
 
-          <form onSubmit={handleJoin} className="mt-5 space-y-4">
-            <div>
-              <label
-                htmlFor="input-real-name"
-                className="block text-xs font-bold text-stone-300"
-              >
-                Твое имя за столом
-              </label>
-              <input
-                id="input-real-name"
-                type="text"
-                required
-                value={realName}
-                onChange={(e) => setRealName(e.target.value)}
-                placeholder="Например: Рома"
-                className="mt-1.5 w-full rounded-xl border border-stone-700 bg-stone-950/90 px-3.5 py-2.5 text-sm text-amber-50 focus:border-amber-400 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="input-character-name"
-                className="block text-xs font-bold text-stone-300"
-              >
-                Имя персонажа (или оставь по умолчанию)
-              </label>
-              <input
-                id="input-character-name"
-                type="text"
-                value={characterName}
-                onChange={(e) => setCharacterName(e.target.value)}
-                placeholder="Например: Витя Мамонтов"
-                className="mt-1.5 w-full rounded-xl border border-stone-700 bg-stone-950/90 px-3.5 py-2.5 text-sm text-amber-50 focus:border-amber-400 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <span className="block text-xs font-bold text-stone-300">
-                Выбери вайб героя
-              </span>
-              <div className="mt-2 grid grid-cols-2 gap-2.5">
-                {archetypes.map((arch) => {
-                  const active = selectedTag === arch.tag
-                  return (
-                    <button
-                      key={arch.tag}
-                      type="button"
-                      onClick={() => setSelectedTag(arch.tag)}
-                      className={`flex items-center gap-2.5 rounded-xl p-2 text-left transition ${
-                        active
-                          ? 'bg-amber-500/20 text-amber-100 ring-2 ring-amber-400'
-                          : 'bg-stone-900/80 text-stone-300 hover:bg-stone-800'
-                      }`}
-                    >
-                      <img
-                        src={arch.portraitUrl}
-                        alt={arch.tag}
-                        className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold">{arch.tag}</p>
-                        <p className="truncate text-[10px] text-stone-400">
-                          {arch.defaultName}
-                        </p>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            <button
-              id="btn-join-dungeon"
-              type="submit"
-              disabled={joining}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 py-3.5 text-sm font-extrabold text-stone-950 shadow-lg transition hover:bg-amber-400 disabled:opacity-50"
+          {joining ? (
+            <div
+              id="onboarding-forging-loader"
+              className="mt-6 flex flex-col items-center rounded-2xl border border-amber-400/30 bg-stone-950/90 px-5 py-8 text-center"
             >
-              <Sparkles className="h-4 w-4" />
-              {joining ? 'Мастер придумывает, как тебя унизить...' : 'Ворваться в подземелье'}
-            </button>
-          </form>
+              <div className="relative flex h-28 w-28 items-center justify-center">
+                <div className="absolute inset-0 animate-spin rounded-full border-3 border-amber-500/20 border-t-amber-400" />
+                {selfieDataUrl ? (
+                  <img
+                    src={selfieDataUrl}
+                    alt="Твоё селфи"
+                    className="h-24 w-24 rounded-full object-cover ring-2 ring-amber-300/50"
+                  />
+                ) : (
+                  <div className="flex h-24 w-24 items-center justify-center rounded-full bg-stone-900 text-3xl">
+                    🎭
+                  </div>
+                )}
+              </div>
+              <p className="font-display mt-4 text-lg font-bold text-amber-200">
+                {FORGING_JOKES[joinJokeIdx]}
+              </p>
+              <p className="mt-1.5 text-xs text-stone-400">
+                Режиссёр куёт карточку и рисует портрет ({joinElapsedSec} сек) • Основная игра за столом не тормозит
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={handleJoin} className="mt-4 space-y-4">
+              {/* Step 1: Selfie Camera or Photo Picker */}
+              <div className="rounded-2xl border border-stone-800 bg-stone-950/75 p-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-amber-200">
+                    1. Селфи для шарж-портрета ПЧК
+                  </span>
+                  {selfieDataUrl && (
+                    <button
+                      id="btn-clear-selfie"
+                      type="button"
+                      onClick={() => setSelfieDataUrl(null)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-400 hover:text-red-300"
+                    >
+                      <Trash2 className="h-3 w-3" /> Убрать
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  ref={fileInputRef}
+                  id="input-selfie-file"
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  onChange={handleGalleryFile}
+                  className="hidden"
+                />
+
+                {cameraOpen ? (
+                  <div className="mt-2.5 space-y-2.5">
+                    <div className="relative mx-auto aspect-square w-52 overflow-hidden rounded-2xl border-2 border-amber-400 bg-black">
+                      <video
+                        ref={videoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="h-full w-full -scale-x-100 object-cover"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        id="btn-capture-selfie"
+                        type="button"
+                        onClick={captureFromVideo}
+                        className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2.5 text-xs font-extrabold text-stone-950"
+                      >
+                        <Camera className="h-4 w-4" /> Сфоткать!
+                      </button>
+                      <button
+                        type="button"
+                        onClick={stopCameraStream}
+                        className="rounded-xl bg-stone-800 px-3.5 py-2.5 text-xs font-bold text-stone-300"
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                  </div>
+                ) : selfieDataUrl ? (
+                  <div className="mt-2.5 flex items-center gap-3.5">
+                    <img
+                      id="selfie-preview-img"
+                      src={selfieDataUrl}
+                      alt="Селфи игрока"
+                      className="h-20 w-20 shrink-0 rounded-2xl border-2 border-amber-400 object-cover shadow-md"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="text-xs font-bold text-emerald-300">
+                        ✓ Лицо поймано! Nano Banana 3 сохранит твои черты в шарже.
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void openFrontCamera()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-stone-800 px-2.5 py-1.5 text-[11px] font-bold text-stone-200"
+                        >
+                          <RefreshCw className="h-3 w-3" /> Переснять
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-stone-800 px-2.5 py-1.5 text-[11px] font-bold text-stone-200"
+                        >
+                          <ImagePlus className="h-3 w-3" /> Другое фото
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    <button
+                      id="btn-open-camera"
+                      type="button"
+                      onClick={() => void openFrontCamera()}
+                      className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-500/20 px-3 py-3 text-xs font-extrabold text-amber-200 ring-1 ring-amber-400/50 transition hover:bg-amber-500/30"
+                    >
+                      <Camera className="h-4 w-4 text-amber-400" /> Камера селфи
+                    </button>
+                    <button
+                      id="btn-upload-selfie"
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center justify-center gap-1.5 rounded-xl bg-stone-800/90 px-3 py-3 text-xs font-bold text-stone-200 transition hover:bg-stone-700"
+                    >
+                      <ImagePlus className="h-4 w-4 text-amber-300" /> Фото / Галерея
+                    </button>
+                  </div>
+                )}
+
+                {cameraError && (
+                  <p className="mt-2 text-[11px] text-amber-300">{cameraError}</p>
+                )}
+              </div>
+
+              {/* Step 2: Real Name & Optional Character Name */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="input-real-name"
+                    className="block text-xs font-bold text-stone-300"
+                  >
+                    Твоё имя
+                  </label>
+                  <input
+                    id="input-real-name"
+                    type="text"
+                    required
+                    value={realName}
+                    onChange={(e) => setRealName(e.target.value)}
+                    placeholder="Рома"
+                    className="mt-1 w-full rounded-xl border border-stone-700 bg-stone-950/90 px-3 py-2.5 text-sm text-amber-50 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="input-character-name"
+                    className="block text-xs font-bold text-stone-300"
+                  >
+                    Имя героя (опц.)
+                  </label>
+                  <input
+                    id="input-character-name"
+                    type="text"
+                    value={characterName}
+                    onChange={(e) => setCharacterName(e.target.value)}
+                    placeholder="Витя Мамонтов"
+                    className="mt-1 w-full rounded-xl border border-stone-700 bg-stone-950/90 px-3 py-2.5 text-sm text-amber-50 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Step 3: 1-2 Vibe Chips */}
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-stone-300">
+                    Вайб героя (выбери 1–2 тега)
+                  </span>
+                  <span className="text-[10px] text-stone-400">
+                    Выбрано: {selectedTags.length}/2
+                  </span>
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {VIBE_CHIPS.map((chip) => {
+                    const active = selectedTags.includes(chip.tag)
+                    return (
+                      <button
+                        key={chip.tag}
+                        type="button"
+                        onClick={() => toggleVibeTag(chip.tag)}
+                        className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-left transition ${
+                          active
+                            ? 'bg-amber-500/20 text-amber-100 ring-2 ring-amber-400'
+                            : 'bg-stone-900/80 text-stone-300 hover:bg-stone-800'
+                        }`}
+                      >
+                        <span className="text-base">{chip.emoji}</span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-extrabold">{chip.tag}</p>
+                          <p className="truncate text-[10px] text-stone-400">{chip.hint}</p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <button
+                id="btn-join-dungeon"
+                type="submit"
+                disabled={joining}
+                className="mt-1 flex w-full items-center justify-center gap-2 rounded-2xl bg-amber-500 py-3.5 text-sm font-extrabold text-stone-950 shadow-lg transition hover:bg-amber-400 disabled:opacity-50"
+              >
+                <Sparkles className="h-4 w-4" />
+                Ворваться в подземелье
+              </button>
+            </form>
+          )}
         </div>
       </main>
     )
@@ -470,6 +776,23 @@ export function PlayPage() {
             </div>
           </div>
         </div>
+        {me.status === 'afk' && (
+          <div
+            id="afk-status-banner"
+            className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-400/35"
+          >
+            <span className="line-clamp-2">
+              🍺 <strong>Ты в AFK:</strong> {me.afkReason || 'отошёл от стола'}
+            </span>
+            <button
+              type="button"
+              onClick={toggleAfk}
+              className="shrink-0 rounded-lg bg-emerald-500 px-2.5 py-1 font-extrabold text-stone-950"
+            >
+              Вернуться
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Navigation Tabs */}

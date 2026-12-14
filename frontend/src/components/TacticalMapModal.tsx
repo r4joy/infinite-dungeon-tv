@@ -55,36 +55,47 @@ export function TacticalMapModal({ sceneName, mapGrid, players, onClose }: Tacti
             const hero = ent.type === 'player' ? playerMap.get(ent.id) : undefined
             const label = hero?.characterName || ent.name || ent.id
             const isEnemy = ent.type === 'enemy'
+            const isAfk = hero?.status === 'afk'
 
             return (
               <div
                 key={ent.id}
+                id={`map-token-${ent.id}`}
                 style={{ left: `${ent.x}%`, top: `${ent.y}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2"
+                className={`absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-300 ${
+                  isAfk ? 'opacity-55 grayscale' : ''
+                }`}
               >
                 <div className="flex flex-col items-center">
-                  <div
-                    className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-3 shadow-2xl ${
-                      isEnemy
-                        ? 'border-red-600 bg-red-950 text-red-100'
-                        : ent.type === 'prop'
-                          ? 'border-stone-800 bg-amber-950 text-amber-100'
-                          : 'border-stone-900 bg-stone-900'
-                    }`}
-                  >
-                    {hero?.tokenUrl ? (
+                  {hero?.tokenUrl ? (
+                    <div className="relative h-20 w-20">
                       <img
                         src={hero.tokenUrl}
                         alt={label}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.85)]"
                       />
-                    ) : (
+                      {isAfk && (
+                        <span className="absolute -top-1 -right-1 rounded-full bg-stone-900 px-1.5 py-0.5 text-[9px] font-extrabold text-amber-300 ring-1 ring-amber-400/50">
+                          AFK
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <div
+                      className={`flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-3 shadow-2xl ${
+                        isEnemy
+                          ? 'border-red-600 bg-red-950 text-red-100'
+                          : ent.type === 'prop'
+                            ? 'border-stone-800 bg-amber-950 text-amber-100'
+                            : 'border-amber-400 bg-stone-900 text-amber-100'
+                      }`}
+                    >
                       <span className="text-xs font-extrabold uppercase">
                         {label.slice(0, 2)}
                       </span>
-                    )}
-                  </div>
-                  <span className="mt-1 rounded-md bg-stone-950/90 px-2 py-0.5 text-xs font-bold whitespace-nowrap text-amber-50 shadow">
+                    </div>
+                  )}
+                  <span className="mt-0.5 rounded-md bg-stone-950/90 px-2 py-0.5 text-xs font-bold whitespace-nowrap text-amber-50 shadow">
                     {label}
                   </span>
                 </div>
